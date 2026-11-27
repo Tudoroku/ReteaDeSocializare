@@ -97,7 +97,7 @@ integration suites: **UserDbRepositoryIntegrationTest: 10 executed, 0 skipped,
 0 failed**. Those establish a prior working environment, but do not verify the
 modified regressions in the current checkout.
 
-## Current verification: 2026-11-18
+## Codex environment verification: 2026-11-18
 
 Executed `.\gradlew.bat clean test --console=plain` with **BUILD SUCCESSFUL**.
 JUnit XML totals: **119 tests, 98 passed, 0 failed, 21 skipped**.
@@ -110,10 +110,20 @@ JUnit XML totals: **119 tests, 98 passed, 0 failed, 21 skipped**.
 
 The current process had none of the three required test database environment
 variables. All 21 integration cases were skipped by the fixture assumption.
-**NOT VERIFIED in this run:** real PostgreSQL execution of the modified injection
+**NOT VERIFIED in that Codex run:** real PostgreSQL execution of the modified injection
 regression, DATABASE delimiter round trips, generated IDs, CRUD, FK constraints,
-and cascades. Configure the isolated database and rerun both suites to verify.
+and cascades. These were subsequently verified in the local PostgreSQL run below.
 No production database or application data was accessed. No service was stopped.
+
+### Subsequent local PostgreSQL verification
+
+The user subsequently ran the updated suites successfully against local PostgreSQL.
+The current JUnit XML reports in `build/test-results/test` corroborate **21 executed
+integration tests, 0 failures, 0 errors, and 0 skipped tests**: 11 in
+`UserDbRepositoryIntegrationTest` and 10 in `FriendshipDbRepositoryIntegrationTest`.
+This includes the production-validator injection regression and delimiter round trips.
+These results supersede the earlier integration execution status above; they are
+recorded results, not a new test run performed for the README update.
 
 The 98 passing cases include all 19 UserFileRepositoryTest cases, all 15
 JdbcRepositoryContractTest cases, all seven SQLState helper cases, and the MEMORY
