@@ -4,6 +4,8 @@ A Java console application developed for **MAP (Advanced Programming Methods)**.
 
 The application manages users and friendships, counts communities, and identifies the most sociable community by its longest simple path.
 
+[Romanian lab notes](readme.txt)
+
 ## Contents
 
 - [Overview](#overview)
@@ -30,7 +32,7 @@ The console supports:
 - Counting communities (connected components), including isolated users.
 - Finding the community containing the longest simple path, measured in edges. A simple path never visits a user twice.
 
-Community analysis builds an undirected graph from the repositories. Connected components use iterative depth-first traversal; longest paths use recursive search with backtracking. The most sociable community is determined by path length, rather than simply by its number of users. When communities tie, the first encountered is selected; traversal order is unspecified.
+Community analysis builds an undirected graph from the repositories. Connected components use iterative depth-first traversal, and longest paths use recursive search with backtracking. When communities tie on path length, the first encountered is selected. Traversal order is unspecified.
 
 ## Technology stack
 
@@ -59,7 +61,7 @@ Community analysis builds an undirected graph from the repositories. Connected c
 
 ### Project structure
 
-Selected paths from the repository (Java sources use `src/`, and tests use `test/`):
+Gradle compiles Java sources from `src/` and tests from `test/`.
 
 ```text
 ReteaDeSocializare/
@@ -71,33 +73,79 @@ ReteaDeSocializare/
 ├── gradlew
 ├── gradlew.bat
 ├── gradle/wrapper/
+│   ├── gradle-wrapper.jar
+│   └── gradle-wrapper.properties
 ├── data/
+│   ├── prietenii.txt
 │   ├── utilizatori.txt
-│   └── prietenii.txt
+│   └── utilizatori_corupti.txt
 ├── src/
 │   ├── Main.java
 │   ├── domain/
-│   ├── validation/
+│   │   ├── Event.java
+│   │   ├── Friendship.java
+│   │   ├── FriendshipId.java
+│   │   ├── HasId.java
+│   │   ├── Message.java
+│   │   ├── Page.java
+│   │   ├── User.java
+│   │   └── UserCriteria.java
+│   ├── main/resources/config.example.properties
 │   ├── repository/
+│   │   ├── AbstractFileRepository.java
+│   │   ├── FriendshipPagingRepository.java
+│   │   ├── FriendshipRepository.java
+│   │   ├── InMemoryFriendshipRepository.java
+│   │   ├── InMemoryRepository.java
+│   │   ├── InMemoryUserRepository.java
+│   │   ├── PagingRepository.java
 │   │   ├── Repository.java
+│   │   ├── RepositoryException.java
 │   │   ├── RepositoryFactory.java
 │   │   ├── RepositoryType.java
-│   │   ├── AbstractFileRepository.java
-│   │   ├── InMemoryRepository.java
+│   │   ├── UserPagingRepository.java
+│   │   ├── UserRepository.java
 │   │   ├── db/
-│   │   │   ├── UserDbRepository.java
 │   │   │   ├── FriendshipDbRepository.java
-│   │   │   └── JdbcErrors.java
+│   │   │   ├── JdbcErrors.java
+│   │   │   └── UserDbRepository.java
 │   │   └── file/
-│   │       ├── UserFileRepository.java
-│   │       └── FriendshipFileRepository.java
+│   │       ├── FriendshipFileRepository.java
+│   │       └── UserFileRepository.java
 │   ├── service/
+│   │   ├── CommunityService.java
+│   │   ├── FriendshipService.java
+│   │   └── UserService.java
 │   ├── ui/
-│   └── main/resources/config.example.properties
+│   │   ├── ConsoleUI.java
+│   │   └── UI.java
+│   ├── util/paging/
+│   │   ├── Page.java
+│   │   └── Pageable.java
+│   └── validation/
+│       ├── FriendshipValidator.java
+│       ├── UserValidator.java
+│       ├── ValidationException.java
+│       └── Validator.java
 └── test/
-    ├── UserDbRepositoryIntegrationTest.java
+    ├── CommunityServiceTest.java
+    ├── ConsolePaginationTest.java
     ├── FriendshipDbRepositoryIntegrationTest.java
-    └── JdbcTestSupport.java
+    ├── FriendshipFileRepositoryTest.java
+    ├── FriendshipIdTest.java
+    ├── FriendshipServiceTest.java
+    ├── FriendshipTest.java
+    ├── FriendshipValidatorTest.java
+    ├── InMemoryRepositoryTest.java
+    ├── JdbcRepositoryContractTest.java
+    ├── JdbcTestSupport.java
+    ├── PagingTest.java
+    ├── UserDbRepositoryIntegrationTest.java
+    ├── UserFileRepositoryTest.java
+    ├── UserServiceTest.java
+    ├── UserTest.java
+    ├── UserValidatorTest.java
+    └── repository/db/JdbcErrorsTest.java
 ```
 
 ### Repository contract
@@ -107,19 +155,21 @@ ReteaDeSocializare/
 | `findOne(ID id)` | `Optional<E>` containing the matching entity, or empty if absent |
 | `findAll()` | `Iterable<E>` of stored entities |
 | `findAll(Predicate<E> rule)` | Default method returning a filtered `List<E>` using streams |
-| `save(E entity)` | `void`; inserts without replacing an existing ID. DATABASE user storage assigns the generated ID to the supplied object |
+| `save(E entity)` | Returns `void` and inserts a new entity. DATABASE user inserts require a `null` ID and assign the generated ID to the supplied object |
 | `delete(ID id)` | `Optional<E>` containing the deleted entity, or empty if absent |
-| `update(E entity)` | Empty `Optional<E>` on success; the supplied entity when its ID is absent |
+| `update(E entity)` | Empty `Optional<E>` on success, or the supplied entity when its ID is absent |
 
-Validation and argument handling depend on the implementation. MEMORY repositories do not automatically apply domain validators. The services still enforce their rules. User updates are available through the Java repository API.
+Validation and argument handling depend on the implementation. In MEMORY mode, the services enforce domain rules for console operations. Updates are available through the Java repository API.
 
 ## SQL pagination
 
-The console asks `UserService` for pages of users and `FriendshipService` for pages of a selected user's friends. The services check the specialized repository interfaces for pagination support. `UserPagingRepository` combines `UserRepository` with the generic `PagingRepository`. `FriendshipPagingRepository` extends `FriendshipRepository` with a query that takes a user ID and returns users. These interfaces keep pagination separate from CRUD and ID generation, so MEMORY and FILE can continue using the base contracts. Community analysis still reads the complete graph.
+In DATABASE mode, console option `7` calls `UserService.getUsersOnPage(Pageable)` and option `8` calls `FriendshipService.getFriendsOnPage(Long, Pageable)`. `UserPagingRepository` combines `UserRepository` with the generic `PagingRepository`, which defines `findAllOnPage(Pageable)`. `FriendshipPagingRepository` extends `FriendshipRepository` with `findFriendsOnPage(Long, Pageable)`. MEMORY and FILE implement the base repository contracts. Community analysis reads all users and friendships.
 
-`Pageable` validates the zero-based page index and positive size and calculates a `long` offset. `Page<E>` copies the list structure and carries a `long` total count. PostgreSQL sorts by user ID and applies `LIMIT` and `OFFSET` before sending rows to Java. The friends query joins directly to the other endpoint of each matching friendship in a single SELECT, so fetching a page requires no per-friend lookups. Each repository calculates `COUNT(*)` on the same connection in a read-only repeatable-read transaction so the page and count agree even when another session writes.
+`util.paging.Pageable` validates the zero-based page index and positive size and calculates a `long` offset. `util.paging.Page<E>` holds an unmodifiable copy of the result list and a `long` total count across all pages. The older `domain.Page` is an empty placeholder.
 
-The console displays one-based page numbers and recalculates the page count on every fetch. An empty dataset prints a message. If a deletion removes the requested page, the console loads the last available page. Each navigation request uses a fresh database snapshot, so concurrent changes can shift rows between pages. Deep offsets and exact counts can become expensive on large tables.
+PostgreSQL orders both listings by user ID and applies `LIMIT` and `OFFSET`. For each friend page, the service first checks that the selected user exists. The repository then joins matching friendships to their other endpoint to fetch the friends in one query. For both listings, the page query and a separate `COUNT(*)` query share a read-only repeatable-read transaction, so they read the same snapshot.
+
+The console displays one-based page numbers. Use `N` for next, `P` for previous, and `Q` to return to the menu. An empty listing displays a message and returns to the menu. If a deletion removes the requested page and rows remain, the console reloads the last available page. Each fetch uses a fresh database snapshot and recalculates the page count, so concurrent writes can shift rows between pages. Deep offsets and exact counts can become expensive on large tables.
 
 ## Persistence modes
 
@@ -129,15 +179,13 @@ The console displays one-based page numbers and recalculates the page count on e
 | `FILE` | UTF-8 text files | Supplied explicitly | Semicolon-separated records; names cannot contain semicolons, LF, or CR |
 | `DATABASE` | PostgreSQL through JDBC | Generated by PostgreSQL | Prepared statements bind parameters; saved data survives application restarts |
 
-Set the case-sensitive `repository.type` property to `MEMORY`, `FILE`, or `DATABASE`. Switching requires no source-code changes. **Restart the application after editing configuration**: the factory reads it once at startup. Only settings for the selected mode are required, although the local configuration file itself is always required.
+Set the case-sensitive `repository.type` property to `MEMORY`, `FILE`, or `DATABASE`. The console reads the local configuration file at startup and requires only the settings for the selected mode. **Restart the application after editing configuration.**
 
 FILE uses `users.file` and `friendships.file`. Each line represents either `id;firstName;lastName` or `id1;id2;ISO-LocalDateTime`. Loading trims fields, ignores blank rows, and reports and skips invalid rows. Missing files start empty and are created on the first successful save. Mutations rewrite the corresponding file.
 
 ## Database schema
 
-The PostgreSQL database and schema must be provisioned separately. **The Java application does not create tables automatically**, and the repository supplies no migration or SQL setup file.
-
-The following DDL documents the expected existing tables; it is not an application startup step:
+Create the PostgreSQL database and these tables before using DATABASE mode. The application opens connections when database operations run.
 
 ```sql
 CREATE TABLE users (
@@ -161,7 +209,7 @@ User insertion omits the ID and uses `INSERT ... RETURNING id`. `UserDbRepositor
 
 ## Getting started
 
-### 1. Open the Lab 6 checkout
+### 1. Open the project directory
 
 ```powershell
 Set-Location ReteaDeSocializare
@@ -214,7 +262,7 @@ db.password=<database_password>
 
 Replace the placeholders locally. **`src/main/resources/config.properties` is Git-ignored and must remain uncommitted.** Do not put real credentials in documentation or JDBC URLs. DATABASE requires a nonblank URL and username and a present password property; an empty password is accepted if local authentication permits it.
 
-DATABASE also requires `page.size` to be a positive integer. Add `page.size=10` to an existing local configuration. Use a smaller value such as `2` for the demonstration. MEMORY and FILE ignore this setting.
+DATABASE also requires `page.size` to be a positive integer. The example sets it to `10`. MEMORY and FILE ignore this setting.
 
 ### 5. Run the console
 
@@ -248,6 +296,10 @@ Unix/macOS:
 ./gradlew clean test --console=plain
 ```
 
+`PagingTest` covers request validation, large offsets, and page results. `ConsolePaginationTest` covers navigation, empty listings, and recovery when a page disappears. The service tests cover pagination delegation and validation, and `JdbcRepositoryContractTest` covers invalid requests and JDBC connection failures. The PostgreSQL integration suites cover ordering, page boundaries, and totals after records change.
+
+Gradle writes the HTML report to `build/reports/tests/test/index.html` and JUnit XML to `build/test-results/test/`.
+
 ### PostgreSQL integration tests
 
 Provision a **separate database named `socialnetwork_test`**, with the matching tables and constraints in its `public` schema. The integration tests use environment variables rather than application configuration:
@@ -258,7 +310,7 @@ Provision a **separate database named `socialnetwork_test`**, with the matching 
 | `SOCIALNETWORK_TEST_DB_USER` | Your dedicated test username |
 | `SOCIALNETWORK_TEST_DB_PASSWORD` | Your test password |
 
-Set these in the PowerShell process launching Gradle; the credentials below are placeholders:
+Set these variables in the PowerShell session that launches Gradle.
 
 ```powershell
 $env:SOCIALNETWORK_TEST_DB_URL = 'jdbc:postgresql://localhost:5432/socialnetwork_test'
@@ -273,68 +325,17 @@ Both integration classes have the `jdbc` tag and run as part of the normal test 
 .\gradlew.bat test --tests '*DbRepositoryIntegrationTest' --rerun-tasks --console=plain
 ```
 
-The fixture skips integration tests when required variables are absent. Configured connection or schema errors fail tests. Safeguards in `JdbcTestSupport`:
+The fixture skips integration tests if the URL or username is missing or blank, or if the password variable is unset. An empty password is accepted. Configured connection or schema errors fail tests. `JdbcTestSupport` applies these safeguards.
 
 - Refuse URLs pointing outside `socialnetwork_test`, reject URL properties and embedded credentials, and verify `current_database()`.
-- Never recreate schemas, truncate tables, or reset sequences.
-- Track test-created users and clean up only their rows and associated test friendships after each case. Identity sequences may advance; forced termination can prevent cleanup.
+- Use the existing `public` schema and leave identity sequences in place.
+- Track test-created users and clean up their rows and associated friendships after each case. Identity sequences may advance, and forced termination can prevent cleanup.
 
 Use an isolated test database without concurrent writes. Start with an empty `users` table to exercise the empty-database pagination case. That case skips if pre-existing users are present. The fixture preserves pre-existing data.
 
-### Lab 6 verification
-
-On 2026-11-27, `.\gradlew.bat clean test --console=plain` completed successfully with JDK 27 and a disposable PostgreSQL 18.6 instance. The test database was empty before the run. The JUnit XML reports recorded these results.
-
-| Suite | Passed | Failed | Errors | Skipped |
-| --- | ---: | ---: | ---: | ---: |
-| Database-independent tests | 113 | 0 | 0 | 0 |
-| User PostgreSQL integration | 14 | 0 | 0 | 0 |
-| Friendship PostgreSQL integration | 12 | 0 | 0 | 0 |
-| **Total** | **139** | **0** | **0** | **0** |
-
-The console demonstration used page size 2 and the same disposable database. It verified next and previous navigation, both page boundaries, and the user page count growing from two to three. Deleting the only user on page three from a second console reduced the count to two. The open listing recovered to the last available page on the next request. The friend listing handled the selected user appearing in either friendship column and returned friends in user ID order. Adding and deleting a friendship changed the count from one page to two and back. The console also displayed the no-friends message.
-
-Startup checks covered missing, blank, malformed, zero, negative, and overflowing DATABASE page sizes. The console also verified MEMORY user creation, FILE persistence across restart, and the Lab 4 demo. Demonstration rows were removed from the disposable database afterward.
-
-### Lab 5 verification
-
-- The earlier Codex environment run passed **98 non-database tests**; PostgreSQL tests were skipped because database settings were absent.
-- A subsequent run on the user's local PostgreSQL installation successfully executed all **21 Lab 5 integration tests**, with **0 failures and 0 skipped tests**.
-
-See [LAB5_TESTING.md](LAB5_TESTING.md) for the historical verification details. Gradle writes the current reports to `build/reports/tests/test/index.html` and `build/test-results/test/`.
-
 ## SQL injection protection
 
-JDBC repositories use `PreparedStatement` with placeholders and parameter binding (`setString`, `setLong`, and `setTimestamp`). SQL structure stays fixed while values are passed separately, so name text cannot become executable SQL syntax.
-
-For example, this is a legitimate first name in DATABASE mode:
-
-```text
-'); DROP TABLE users; --
-```
-
-The production-validator integration test calls `UserService.addUser()` with the real `UserValidator`. It verifies a generated ID, exact storage and retrieval of this string, continued access to the `users` table, and successful creation and retrieval of a second normal user.
-
-The following Java excerpt illustrates the parameter binding used for user insertion, inside a connection's try-with-resources scope:
-
-```java
-String sql = """
-    INSERT INTO users (first_name, last_name)
-    VALUES (?, ?)
-    RETURNING id
-    """;
-try (PreparedStatement ps = c.prepareStatement(sql)) {
-    ps.setString(1, entity.getFirstName());
-    ps.setString(2, entity.getLastName());
-    try (ResultSet rs = ps.executeQuery()) {
-        if (rs.next()) {
-            entity.setId(rs.getLong("id"));
-        }
-    }
-}
-```
-
-FILE rejects the demonstration name because its semicolons conflict with the unescaped serialization format. This is a file-format restriction, not SQL injection protection: FILE mode does not execute SQL. Common validation permits this text in MEMORY and DATABASE.
+JDBC repositories use `PreparedStatement` to bind values separately from the SQL. An integration test calls `UserService.addUser()` with the production `UserValidator`, verifies that SQL-like name text is stored and retrieved verbatim, and confirms that another user can still be saved and read. [UserDbRepositoryIntegrationTest.java](test/UserDbRepositoryIntegrationTest.java)
 
 ## Error handling
 
@@ -342,20 +343,18 @@ JDBC `SQLException`s are wrapped in `RepositoryException`, preserving the origin
 
 | SQLState | User-facing category |
 | --- | --- |
-| Class `8` | Database connection unavailable |
+| Class `08` | Database connection unavailable |
 | Class `23` | Database constraint violation |
 | Other or missing state | Database error |
 
-Messages include the failed operation without exposing raw driver diagnostics, credentials, or SQL values. During menu operations, `ConsoleUI` prints concise error messages without stack traces and continues the loop. Configuration and initial file-loading errors occur before that loop and can propagate at startup.
+JDBC error messages include the failed operation and omit raw driver details. The console handles invalid numbers, argument errors, repository errors, unsupported operations, and validation errors in the menu loop. Configuration and initial file-loading errors can propagate at startup.
 
 ## Design decisions and limitations
 
-- **IDs:** DATABASE requires a null initial user ID and assigns PostgreSQL's generated value; MEMORY and FILE require explicit IDs.
-- **Deletion:** database cascades protect referential integrity. `UserService` also explicitly deletes friendships so cleanup works across all modes. These service-level repository calls do not share a transaction; a later failure does not roll back earlier deletions.
-- **SQL binding:** prepared statements keep data separate from SQL and manage typed parameters. Connections, statements, and result sets use try-with-resources; repositories open connections per operation.
-- **Validation composition:** `UserFileRepository` adds format checks with `validator.andThen(UserFileRepository::validateFileFormat)`, keeping common name rules independent of serialization.
-- **Concurrent duplicates:** the friendship existence precheck and insertion use separate connections. A concurrent duplicate can therefore surface as a constraint error; the database primary key ultimately enforces uniqueness.
-- **Scale and durability:** longest-simple-path search can be expensive on large graphs. FILE rewrites are not atomic; restoring memory after an I/O failure cannot restore partially written disk contents.
+- `UserService` deletes friendships before deleting the user in every mode. Each deletion is a separate repository call, so a later failure can leave earlier deletions in place.
+- `UserFileRepository` adds file-format checks with `validator.andThen(UserFileRepository::validateFileFormat)`.
+- The DATABASE friendship duplicate check and insertion use separate connections. A concurrent duplicate can therefore surface as a primary-key constraint error.
+- Longest-simple-path search can be expensive on large graphs. An I/O failure during a FILE rewrite can leave a partially written file even if the repository restores its in-memory state.
 
 ## Running a demonstration
 
@@ -363,9 +362,9 @@ Messages include the failed operation without exposing raw driver diagnostics, c
 
 | Option | Operation |
 | ---: | --- |
-| `1` | Add user; DATABASE displays a generated ID, FILE/MEMORY prompt for an ID |
+| `1` | Add a user. DATABASE generates the ID, and FILE and MEMORY prompt for it |
 | `2` | Delete user by ID |
-| `3` | Add friendship using two user IDs; creation time is assigned automatically |
+| `3` | Add a friendship using two user IDs and the current time |
 | `4` | Delete friendship using two user IDs |
 | `5` | Display the number of communities |
 | `6` | Display the most sociable community as user IDs, or report an empty network |
@@ -376,7 +375,7 @@ Messages include the failed operation without exposing raw driver diagnostics, c
 ### Lab 6 pagination
 
 1. Use a dedicated demonstration database with the schema above. Set `repository.type=DATABASE` and `page.size=2` in the local configuration, then run the console.
-2. On an empty database, add four users with option `1` and record the generated IDs. Choose `7` and press `N`, `P`, and `Q` to visit pages 1 and 2 and return to the menu.
+2. On an empty database, add four users with option `1` and record the generated IDs. Choose `7`, press `N` to reach page 2, press `P` to return to page 1, then press `Q` to return to the menu.
 3. Add a fifth user with `1`. List users again and press `N` twice to see `Page 3 of 3` with one row. Return with `Q`, delete the fifth user with `2`, and list users again to see two pages.
 4. With option `3`, connect the second user to the first, third, and fourth users. Choose `8` and enter the second user's ID. The first page shows the first and third users in ID order. Press `N` to see the fourth user on the last page and `P` to go back.
 5. Return with `Q` and remove the friendship to the fourth user with `4`. Option `8` now shows a single page for the second user. Enter the fourth user's ID with `8` to see the no-friends message.
@@ -393,12 +392,12 @@ Messages include the failed operation without exposing raw driver diagnostics, c
    ```
 
 4. Exit and restart. Run the PostgreSQL queries again and repeat community analysis to verify persistence. In DATABASE mode, options `7` and `8` also show persisted records.
-5. Change `repository.type` to FILE, restart, and demonstrate persistence in the configured files with explicit IDs. Switch to MEMORY, restart, add records, and restart again to show that those records disappear. Each mode uses its own storage; switching does not transfer records. Restore the intended mode afterward.
-6. Return to DATABASE and add a user whose first name is exactly `'); DROP TABLE users; --`, with an ordinary last name. Inspect the row using the read-only queries above, confirm the exact text and intact table, and add another ordinary user. Enter the payload as console text only. FILE rejects the same name because of the delimiter. Clean up only your demonstration records.
-7. To demonstrate graceful connection failure, exit and temporarily change the local `db.url` to a verified unused port, for example `jdbc:postgresql://127.0.0.1:1/socialnetwork`. Restart in DATABASE mode and choose `5`. Expect `Error: Database connection unavailable while retrieving users`, without a stack trace. Exit, restore the original URL, and restart. This simulates an unavailable endpoint; it does not stop the PostgreSQL server.
-
-This workflow describes manual demonstration steps, not an automated or previously executed console session.
+5. Change `repository.type` to FILE, restart, and demonstrate persistence in the configured files with explicit IDs. Switch to MEMORY, restart, add records, and restart again to show that those records disappear. Each mode uses its own storage. Restore the intended mode afterward.
+6. In DATABASE mode, add a user with an apostrophe in either name and use the read-only queries above to check that the name was saved verbatim. Clean up your demonstration records.
+7. To demonstrate a connection failure, exit and temporarily point `db.url` to an unused local port. Restart in DATABASE mode and choose `5`. The console displays `Error: Database connection unavailable while retrieving users` and returns to the menu. Exit, restore the original URL, and restart.
 
 ## Earlier labs
 
-Earlier labs introduced file persistence, generic repositories, functional interfaces and validator composition, Stream API filtering, and community analysis. Lab 5 retains that structure and implements JDBC-backed PostgreSQL repositories. The original [readme.txt](readme.txt) remains available alongside this GitHub-facing guide.
+Earlier labs introduced file persistence, generic repositories, validator composition, Stream API filtering, community analysis, and JDBC persistence. [Lab 5 testing notes](LAB5_TESTING.md)
+
+Run the Lab 4 validator and filtering demo with `./gradlew run --args=--demo`, or `.\gradlew.bat run --args=--demo` in PowerShell. The demo uses sample data in memory and needs no local configuration.

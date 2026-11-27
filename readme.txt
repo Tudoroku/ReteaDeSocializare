@@ -1,110 +1,94 @@
-LABORATOR 5 - MAP
-Persistenta in PostgreSQL folosind JDBC
+LABORATOR 6 - MAP
+Retea de socializare - Paginare SQL
 
 1. SCOP
 
-Am extins aplicatia de retea sociala din laboratoarele anterioare prin implementarea persistentei intr-o baza de date PostgreSQL.
+Laboratorul 6 extinde implementarea laboratorului 5 prin paginarea listei utilizatorilor si a prietenilor unui utilizator.
 
-Functionalitatile existente au ramas neschimbate: gestionarea utilizatorilor si prieteniilor, determinarea numarului de comunitati si identificarea celei mai sociabile comunitati.
+Functionalitatile anterioare si modurile de persistenta MEMORY, FILE si DATABASE sunt pastrate. Paginarea este disponibila exclusiv in modul DATABASE.
 
+2. ARHITECTURA
 
-2. STRUCTURA BAZEI DE DATE
+In pachetul util.paging au fost introduse:
 
-Baza de date se numeste socialnetwork si contine doua tabele:
+Pageable - contine indexul paginii si dimensiunea acesteia. Valideaza parametrii si calculeaza offset-ul folosind tipul long.
 
-users:
-- id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY
-- first_name VARCHAR NOT NULL
-- last_name VARCHAR NOT NULL
+Page<E> - contine elementele paginii si numarul total de elemente. Lista returnata este nemodificabila structural.
 
-friendships:
-- id1 BIGINT
-- id2 BIGINT
-- friends_from TIMESTAMP NOT NULL
-- PRIMARY KEY (id1, id2)
-- CHECK (id1 < id2)
-- FOREIGN KEY (id1) REFERENCES users(id) ON DELETE CASCADE
-- FOREIGN KEY (id2) REFERENCES users(id) ON DELETE CASCADE
+Interfete noi:
 
-Am folosit ON DELETE CASCADE pentru a elimina automat prieteniile asociate unui utilizator atunci cand acesta este sters.
+PagingRepository<ID, E> - extinde Repository si declara metoda findAllOnPage.
 
-ID-urile unei prietenii sunt normalizate in ordine crescatoare prin FriendshipId, astfel incat (1, 2) si (2, 1) reprezinta aceeasi relatie.
+UserPagingRepository - combina UserRepository cu PagingRepository.
 
+FriendshipPagingRepository - declara metoda findFriendsOnPage.
 
-3. IMPLEMENTAREA JDBC
+Service-urile depind de interfete, nu de implementarile concrete. Sunt respectate principiile DIP si ISP, fara modificarea repository-urilor MEMORY si FILE.
 
-Am implementat clasele UserDbRepository si FriendshipDbRepository, care respecta interfetele Repository existente.
+3. PAGINAREA SQL
 
-Conexiunea la baza de date se realizeaza prin DriverManager.getConnection(), folosind parametrii din configuratie.
+UserDbRepository foloseste ORDER BY id, LIMIT si OFFSET pentru recuperarea utilizatorilor.
 
-Pentru operatiile CRUD am folosit PreparedStatement si try-with-resources, astfel incat resursele JDBC sunt inchise automat.
+FriendshipDbRepository foloseste JOIN cu tabelul users si CASE WHEN pentru identificarea celuilalt utilizator din fiecare prietenie, indiferent de pozitia acestuia in id1 sau id2.
 
-Interogarile folosesc parametri in locul concatenarii valorilor, pentru a preveni SQL injection.
+Paginarea se realizeaza integral in PostgreSQL, nu prin filtrarea rezultatelor in Java.
 
-La adaugarea unui utilizator, PostgreSQL genereaza automat ID-ul. Acesta este obtinut prin INSERT ... RETURNING id, atribuit obiectului User si afisat in consola.
+Numarul total de elemente este obtinut prin COUNT(*), pe aceeasi conexiune JDBC. Interogarile folosesc o tranzactie read-only cu nivelul de izolare REPEATABLE_READ, pentru consistenta dintre pagina si total.
 
-Contractul Repository:
-- findOne(id) - Optional cu entitatea gasita sau empty.
-- findAll() - colectia entitatilor.
-- save(entity) - salveaza entitatea.
-- update(entity) - Optional.empty() la succes, entitatea daca nu exista.
-- delete(id) - Optional cu entitatea stearsa sau empty daca nu exista.
-
-Validarea se realizeaza inainte de save si update.
-
+Resursele JDBC sunt gestionate prin try-with-resources, iar exceptiile SQLException sunt incapsulate in RepositoryException.
 
 4. CONFIGURARE
 
-RepositoryFactory permite selectarea modului de persistenta din config.properties, prin proprietatea repository.type.
-
-Modurile disponibile:
-- MEMORY - stocare temporara in memorie.
-- FILE - persistenta in fisiere text.
-- DATABASE - persistenta in PostgreSQL.
-
-Pentru DATABASE sunt necesare urmatoarele proprietati:
+Paginarea se configureaza in config.properties:
 
 repository.type=DATABASE
-db.url=jdbc:postgresql://localhost:5432/socialnetwork
-db.user=postgres
-db.password=PAROLA_LOCALA
 
-Driverul PostgreSQL este inclus in Gradle:
-org.postgresql:postgresql:42.7.7
+page.size=10
 
-Fisierul config.example.properties contine un exemplu de configurare. Fisierul config.properties este exclus din Git pentru a nu publica datele de autentificare.
+Dimensiunea paginii trebuie sa fie un numar intreg strict pozitiv. Numerotarea interna incepe de la 0, iar afisarea in consola de la 1.
 
+Fisierul config.properties ramane exclus din Git pentru protejarea datelor de autentificare.
 
-5. VALIDARE SI TRATAREA ERORILOR
+5. INTERFATA UTILIZATOR
 
-UserValidator verifica ID-ul si numele utilizatorilor.
+Comenzi noi:
 
-Pentru FILE am adaugat o validare separata, care respinge caracterul ';' si liniile noi, deoarece acestea ar afecta formatul fisierelor.
+7 - List users
 
-In DATABASE, aceste caractere sunt acceptate. Valorile sunt transmise prin PreparedStatement si sunt interpretate ca date, nu ca instructiuni SQL.
+8 - List friends of a user
 
-Exceptiile SQLException sunt incapsulate in RepositoryException, pastrand cauza originala.
+N - Next page
 
-Mesajele sunt diferentiate dupa SQLState:
-- 08 - eroare de conexiune.
-- 23 - incalcarea unei constrangeri.
-- Alte coduri - eroare de baza de date.
+P - Previous page
 
-ConsoleUI afiseaza mesajele de eroare fara stack trace.
+Q - Back to main menu
 
+Logica de navigare este reutilizata prin Function<Pageable, Page<User>>, folosind expresii lambda si referinte la metode.
 
-6. RULARE SI TESTARE
+Numarul total de pagini este recalculat la fiecare cerere. Sunt tratate paginile goale, limitele navigarii si modificarile numarului de elemente.
 
-Proiectul foloseste Java 27, Gradle si JUnit 5.
+6. TESTARE
 
-Pornirea aplicatiei:
+Proiectul foloseste Java 27, Gradle, JUnit 5 si PostgreSQL.
+
+Rulare:
+
 .\gradlew.bat run --console=plain
 
-Rularea testelor:
+Testare:
+
 .\gradlew.bat clean test --console=plain
 
-Testele de integrare JDBC folosesc o baza separata, socialnetwork_test, configurata prin variabilele de mediu:
-- SOCIALNETWORK_TEST_DB_URL
-- SOCIALNETWORK_TEST_DB_USER
-- SOCIALNETWORK_TEST_DB_PASSWORD
+Rezultatele testarii din 27.11.2026:
 
+113 teste independente de baza de date.
+
+14 teste de integrare pentru utilizatori.
+
+12 teste de integrare pentru prietenii.
+
+Total: 139 teste trecute, 0 esuate, 0 ignorate.
+
+Au fost verificate validarea parametrilor, ordonarea rezultatelor, paginile incomplete, paginile inexistente, utilizatorii fara prieteni si actualizarea totalului dupa adaugari si stergeri.
+
+Testele JDBC folosesc o baza de date separata de cea a aplicatiei.
