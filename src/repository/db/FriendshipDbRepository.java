@@ -3,8 +3,11 @@ package repository.db;
 
 import domain.Friendship;
 import domain.FriendshipId;
-import repository.FriendshipRepository;
+import domain.User;
+import repository.FriendshipPagingRepository;
 import repository.RepositoryException;
+import util.paging.Page;
+import util.paging.Pageable;
 import validation.Validator;
 
 import java.sql.*;
@@ -14,10 +17,10 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * PostgreSQL implementation of FriendshipRepository.
+ * PostgreSQL implementation of the friendship and friend pagination contracts.
  * Uses JDBC and prepared statements for persistence.
  */
-public class FriendshipDbRepository implements FriendshipRepository {
+public class FriendshipDbRepository implements FriendshipPagingRepository {
 
     private final Validator<Friendship> validator;
     private final String url;
@@ -130,6 +133,71 @@ public class FriendshipDbRepository implements FriendshipRepository {
         }
 
         return friendships;
+    }
+
+    /**
+     * Retrieves the opposite endpoints ordered by user ID and counts matching
+     * friendships in the same database snapshot.
+     *
+     * @param userId the positive ID whose friendships to match
+     * @param pageable the non-null page request
+     * @return the requested page and total friend count, even if the page is empty
+     * @throws IllegalArgumentException if the user ID is null or non-positive, or the request is null
+     * @throws RepositoryException if database access fails
+     */
+    @Override
+    public Page<User> findFriendsOnPage(Long userId, Pageable pageable) {
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("User ID must be positive.");
+        }
+        if (pageable == null) {
+            throw new IllegalArgumentException("Page request cannot be null.");
+        }
+
+        String pageSql = """
+                SELECT u.id, u.first_name, u.last_name
+                FROM friendships f
+                JOIN users u ON u.id = CASE WHEN f.id1 = ? THEN f.id2 ELSE f.id1 END
+                WHERE f.id1 = ? OR f.id2 = ?
+                ORDER BY u.id
+                LIMIT ? OFFSET ?
+                """;
+        String countSql = "SELECT COUNT(*) FROM friendships WHERE id1 = ? OR id2 = ?";
+        List<User> friends = new ArrayList<>();
+
+        try (Connection c = DriverManager.getConnection(url, user, password)) {
+            c.setReadOnly(true);
+            c.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+            c.setAutoCommit(false);
+
+            try (PreparedStatement ps = c.prepareStatement(pageSql)) {
+                ps.setLong(1, userId);
+                ps.setLong(2, userId);
+                ps.setLong(3, userId);
+                ps.setInt(4, pageable.pageSize());
+                ps.setLong(5, pageable.offset());
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        friends.add(new User(rs.getLong("id"), rs.getString("first_name"), rs.getString("last_name")));
+                    }
+                }
+            }
+
+            long total;
+            try (PreparedStatement ps = c.prepareStatement(countSql)) {
+                ps.setLong(1, userId);
+                ps.setLong(2, userId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    total = rs.getLong(1);
+                }
+            }
+
+            c.commit();
+            return new Page<>(friends, total);
+        } catch (SQLException e) {
+            throw JdbcErrors.failure("retrieving a page of friends", e);
+        }
     }
 
     /**

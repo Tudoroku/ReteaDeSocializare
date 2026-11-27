@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import repository.RepositoryException;
 import repository.db.FriendshipDbRepository;
 import repository.db.UserDbRepository;
+import util.paging.Pageable;
 import validation.UserValidator;
 import validation.ValidationException;
 
@@ -91,18 +92,35 @@ class JdbcRepositoryContractTest {
         var people = users();
         var relations = friendships();
         var id = new FriendshipId(1L, 2L);
+        var request = new Pageable(0, 10);
         return Stream.of(
                 new Object[]{"user findOne", (Executable) () -> people.findOne(1L), "finding user"},
                 new Object[]{"user findAll", (Executable) people::findAll, "retrieving users"},
+                new Object[]{"user page", (Executable) () -> people.findAllOnPage(request), "retrieving a page of users"},
                 new Object[]{"user save", (Executable) () -> people.save(new User("First", "Last")), "saving user"},
                 new Object[]{"user update", (Executable) () -> people.update(new User(1L, "First", "Last")), "updating user"},
                 new Object[]{"user delete", (Executable) () -> people.delete(1L), "deleting user"},
                 new Object[]{"friendship findOne", (Executable) () -> relations.findOne(id), "finding friendship"},
                 new Object[]{"friendship findAll", (Executable) relations::findAll, "retrieving friendships"},
+                new Object[]{"friend page", (Executable) () -> relations.findFriendsOnPage(1L, request),
+                        "retrieving a page of friends"},
                 // save checks duplicates via findOne, so connection failure occurs at lookup.
                 new Object[]{"friendship save", (Executable) () -> relations.save(new Friendship(1L, 2L)), "finding friendship"},
                 new Object[]{"friendship update", (Executable) () -> relations.update(new Friendship(1L, 2L)), "updating friendship"},
                 new Object[]{"friendship delete", (Executable) () -> relations.delete(id), "deleting friendship"});
+    }
+
+    @Test
+    void paginationValidatesArgumentsBeforeConnecting() {
+        var people = users();
+        var relations = friendships();
+        var request = new Pageable(0, 10);
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class, () -> people.findAllOnPage(null)),
+                () -> assertThrows(IllegalArgumentException.class, () -> relations.findFriendsOnPage(null, request)),
+                () -> assertThrows(IllegalArgumentException.class, () -> relations.findFriendsOnPage(0L, request)),
+                () -> assertThrows(IllegalArgumentException.class, () -> relations.findFriendsOnPage(-1L, request)),
+                () -> assertThrows(IllegalArgumentException.class, () -> relations.findFriendsOnPage(1L, null)));
     }
 
     @ParameterizedTest(name = "{0} preserves the JDBC connection failure")

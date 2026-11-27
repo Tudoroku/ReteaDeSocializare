@@ -2,14 +2,71 @@ import domain.FriendshipId;
 import domain.User;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.api.io.TempDir;
+import repository.FriendshipPagingRepository;
 import repository.InMemoryFriendshipRepository;
 import repository.InMemoryUserRepository;
+import repository.file.FriendshipFileRepository;
+import repository.file.UserFileRepository;
 import service.FriendshipService;
+import service.UserService;
+import util.paging.Page;
+import util.paging.Pageable;
+import validation.UserValidator;
 
+import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 public class FriendshipServiceTest {
+
+    @Test
+    void validatesSelectedUserAndDelegatesThroughTheFriendPaginationContract() {
+        var users = new InMemoryUserRepository();
+        users.save(new User(4L, "Alice", "Brown"));
+        Pageable request = new Pageable(1, 3);
+        var expected = new Page<>(List.of(new User(9L, "Bob", "Smith")), 4);
+
+        class PagedFriends extends InMemoryFriendshipRepository implements FriendshipPagingRepository {
+            @Override
+            public Page<User> findFriendsOnPage(Long userId, Pageable pageable) {
+                assertEquals(4L, userId);
+                assertSame(request, pageable);
+                return expected;
+            }
+        }
+
+        var service = new FriendshipService(users, new PagedFriends());
+        assertTrue(service.supportsFriendPagination());
+        assertThrows(IllegalArgumentException.class, () -> service.getFriendsOnPage(null, request));
+        assertThrows(IllegalArgumentException.class, () -> service.getFriendsOnPage(0L, request));
+        assertThrows(IllegalArgumentException.class, () -> service.getFriendsOnPage(8L, request));
+        assertThrows(IllegalArgumentException.class, () -> service.getFriendsOnPage(4L, null));
+        assertSame(expected, service.getFriendsOnPage(4L, request));
+    }
+
+    @Test
+    void memoryDoesNotSupportFriendPagination() {
+        var service = new FriendshipService(new InMemoryUserRepository(), new InMemoryFriendshipRepository());
+        assertFalse(service.supportsFriendPagination());
+        assertThrows(UnsupportedOperationException.class, () -> service.getFriendsOnPage(1L, new Pageable(0, 2)));
+    }
+
+    @Test
+    void fileRepositoriesDoNotExposePagination(@TempDir Path directory) {
+        var validator = new UserValidator();
+        var users = new UserFileRepository(directory.resolve("users.txt").toString(), validator);
+        var friends = new FriendshipFileRepository(directory.resolve("friendships.txt").toString(), f -> {});
+        var userService = new UserService(users, validator, friends);
+        var friendshipService = new FriendshipService(users, friends);
+        var request = new Pageable(0, 2);
+
+        assertFalse(userService.supportsUserPagination());
+        assertFalse(friendshipService.supportsFriendPagination());
+        assertThrows(UnsupportedOperationException.class, () -> userService.getUsersOnPage(request));
+        assertThrows(UnsupportedOperationException.class, () -> friendshipService.getFriendsOnPage(1L, request));
+    }
 
     @Test
     void testAddFriendship()

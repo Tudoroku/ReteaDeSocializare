@@ -2,7 +2,9 @@ package repository.db;
 
 import domain.User;
 import repository.RepositoryException;
-import repository.UserRepository;
+import repository.UserPagingRepository;
+import util.paging.Page;
+import util.paging.Pageable;
 import validation.Validator;
 
 import java.sql.*;
@@ -15,7 +17,7 @@ import java.util.Optional;
  * Persists users in PostgreSQL using JDBC prepared statements and a connection
  * per operation. PostgreSQL generates IDs, which save assigns to the supplied user.
  */
-public class UserDbRepository implements UserRepository {
+public class UserDbRepository implements UserPagingRepository {
     private final Validator<User> validator;
     private final String url;
     private final String user;
@@ -67,11 +69,7 @@ public class UserDbRepository implements UserRepository {
                 try(ResultSet rs = ps.executeQuery())
                 {
                     if (rs.next()) {
-                        return Optional.of(new User(
-                                rs.getLong("id"),
-                                rs.getString("first_name"),
-                                rs.getString("last_name")
-                        ));
+                        return Optional.of(extractUser(rs));
                     }
                 }
 
@@ -100,13 +98,7 @@ public class UserDbRepository implements UserRepository {
              ResultSet rs = ps.executeQuery()) {
 
             while (rs.next()) {
-                User found = new User(
-                        rs.getLong("id"),
-                        rs.getString("first_name"),
-                        rs.getString("last_name")
-                );
-
-                users.add(found);
+                users.add(extractUser(rs));
             }
 
         } catch (SQLException e) {
@@ -116,6 +108,63 @@ public class UserDbRepository implements UserRepository {
         return users;
     }
 
+    /**
+     * Retrieves users ordered by ID and counts all users in the same database snapshot.
+     *
+     * @param pageable the non-null page request
+     * @return the requested page and the total user count, even if the page is empty
+     * @throws IllegalArgumentException if the page request is null
+     * @throws RepositoryException if database access fails
+     */
+    @Override
+    public Page<User> findAllOnPage(Pageable pageable) {
+        if (pageable == null) {
+            throw new IllegalArgumentException("Page request cannot be null.");
+        }
+
+        String pageSql = "SELECT id, first_name, last_name FROM users ORDER BY id LIMIT ? OFFSET ?";
+        String countSql = "SELECT COUNT(*) FROM users";
+        List<User> users = new ArrayList<>();
+
+        try (Connection c = DriverManager.getConnection(url, user, password)) {
+            c.setReadOnly(true);
+            c.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+            c.setAutoCommit(false);
+
+            try (PreparedStatement ps = c.prepareStatement(pageSql)) {
+                ps.setInt(1, pageable.pageSize());
+                ps.setLong(2, pageable.offset());
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        users.add(extractUser(rs));
+                    }
+                }
+            }
+
+            long total;
+            try (PreparedStatement ps = c.prepareStatement(countSql);
+                 ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                total = rs.getLong(1);
+            }
+
+            c.commit();
+            return new Page<>(users, total);
+        } catch (SQLException e) {
+            throw JdbcErrors.failure("retrieving a page of users", e);
+        }
+    }
+
+    /**
+     * Maps the current row to a user.
+     *
+     * @param rs the result set positioned on a row with user columns
+     * @return the user represented by the row
+     * @throws SQLException if a column cannot be read
+     */
+    private static User extractUser(ResultSet rs) throws SQLException {
+        return new User(rs.getLong("id"), rs.getString("first_name"), rs.getString("last_name"));
+    }
 
     /**
      * Validates and inserts a user, assigning the PostgreSQL-generated ID.
@@ -191,11 +240,7 @@ public class UserDbRepository implements UserRepository {
 
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
-                    return Optional.of(new User(
-                            rs.getLong("id"),
-                            rs.getString("first_name"),
-                            rs.getString("last_name")
-                    ));
+                    return Optional.of(extractUser(rs));
                 }
             }
 

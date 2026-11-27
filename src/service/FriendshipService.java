@@ -2,8 +2,12 @@ package service;
 
 import domain.Friendship;
 import domain.FriendshipId;
+import domain.User;
+import repository.FriendshipPagingRepository;
 import repository.FriendshipRepository;
 import repository.UserRepository;
+import util.paging.Page;
+import util.paging.Pageable;
 
 import java.util.List;
 
@@ -74,5 +78,40 @@ public class FriendshipService {
         return friendshipRepo.findAll(friendship ->
                 friendship.getId().firstId().equals(userId)
                         || friendship.getId().secondId().equals(userId));
+    }
+
+    /**
+     * Reports whether the configured repository supports friend pagination.
+     *
+     * @return true if paginated friend queries are available
+     */
+    public boolean supportsFriendPagination() {
+        return friendshipRepo instanceof FriendshipPagingRepository;
+    }
+
+    /**
+     * Validates the selected user and retrieves one page of their friends.
+     *
+     * @param userId the positive ID of an existing user
+     * @param pageable the non-null page request
+     * @return the friends on the requested page and the total friend count
+     * @throws IllegalArgumentException if the ID is null, non-positive or absent, or the request is null
+     * @throws UnsupportedOperationException if the repository does not support pagination
+     * @throws repository.RepositoryException if persistence access fails
+     */
+    public Page<User> getFriendsOnPage(Long userId, Pageable pageable) {
+        if (!(friendshipRepo instanceof FriendshipPagingRepository pagingRepository)) {
+            throw new UnsupportedOperationException("Friend pagination is unavailable in this storage mode.");
+        }
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("User ID must be positive.");
+        }
+        if (pageable == null) {
+            throw new IllegalArgumentException("Page request cannot be null.");
+        }
+        if (userRepo.findOne(userId).isEmpty()) {
+            throw new IllegalArgumentException("User with ID " + userId + " does not exist.");
+        }
+        return pagingRepository.findFriendsOnPage(userId, pageable);
     }
 }

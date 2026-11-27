@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.function.Supplier;
 
 /**
@@ -32,7 +33,8 @@ public class RepositoryFactory {
 
     /**
      * Loads properties and selects the case-sensitive {@code repository.type}.
-     * Other settings are checked when creating the corresponding repository.
+     * Storage settings are checked when creating repositories and the page size
+     * is checked by {@link #getPageSize()}.
      * @throws RepositoryException if the configuration file cannot be read or closed
      * @throws IllegalArgumentException if the type is missing, blank or unknown,
      *         or the properties file contains a malformed Unicode escape
@@ -68,6 +70,36 @@ public class RepositoryFactory {
             );
         }
     }
+
+    /**
+     * Reads the page size from the already loaded configuration in DATABASE mode.
+     *
+     * @return the positive configured size for DATABASE, or empty for MEMORY and FILE
+     * @throws IllegalArgumentException if DATABASE has a missing, malformed or non-positive size
+     */
+    public OptionalInt getPageSize() {
+        if (type != RepositoryType.DATABASE) {
+            return OptionalInt.empty();
+        }
+
+        String configuredSize = properties.getProperty("page.size");
+        if (configuredSize == null || configuredSize.isBlank()) {
+            throw new IllegalArgumentException("Missing page.size in config.properties for DATABASE mode.");
+        }
+
+        String invalidSizeMessage = "page.size in config.properties must be a positive integer.";
+        int pageSize;
+        try {
+            pageSize = Integer.parseInt(configuredSize.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(invalidSizeMessage, e);
+        }
+        if (pageSize <= 0) {
+            throw new IllegalArgumentException(invalidSizeMessage);
+        }
+        return OptionalInt.of(pageSize);
+    }
+
     /**
      * Creates a new user repository for the configured storage type.
      * FILE requires a nonblank {@code users.file}. DATABASE requires nonblank

@@ -5,16 +5,88 @@ import repository.RepositoryException;
 import repository.db.UserDbRepository;
 import repository.db.FriendshipDbRepository;
 import service.UserService;
+import util.paging.Pageable;
 import validation.FriendshipValidator;
 import validation.UserValidator;
 import validation.ValidationException;
 
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 @Tag("jdbc")
 class UserDbRepositoryIntegrationTest extends JdbcTestSupport {
+    @Test
+    void paginatesUsersByIdAcrossGapsAndReturnsTotalOnEmptyPages() {
+        User first = createUser();
+        Long gap = missingUserId();
+        User second = createUser();
+        assertTrue(first.getId() < gap && gap < second.getId());
+        createUser();
+        createUser();
+        createUser();
+        if (users.findAll(u -> true).size() % 2 == 0) {
+            createUser();
+        }
+
+        List<User> expected = users.findAll(u -> true).stream()
+                .sorted(Comparator.comparing(User::getId))
+                .toList();
+        int lastPage = expected.size() / 2;
+        for (int pageNumber = 0; pageNumber <= lastPage; pageNumber++) {
+            int offset = pageNumber * 2;
+            assertPage(expected.subList(offset, Math.min(offset + 2, expected.size())),
+                    expected.size(), new Pageable(pageNumber, 2));
+        }
+        assertPage(List.of(), expected.size(), new Pageable(lastPage + 1, 2));
+        assertPage(List.of(), expected.size(), new Pageable(Integer.MAX_VALUE, Integer.MAX_VALUE));
+    }
+
+    @Test
+    void updatesTotalAfterInsertionAndDeletionAcrossAnExactPageBoundary() {
+        createUser();
+        createUser();
+        List<User> expected = users.findAll(u -> true);
+        if (expected.size() % 2 != 0) {
+            createUser();
+            expected = users.findAll(u -> true);
+        }
+        int count = expected.size();
+        Pageable last = new Pageable(count / 2 - 1, 2);
+        Pageable next = new Pageable(count / 2, 2);
+        assertPage(expected.subList(count - 2, count), count, last);
+        assertPage(List.of(), count, next);
+
+        User added = createUser();
+        List<User> updated = new ArrayList<>(expected);
+        updated.add(added);
+        updated.sort(Comparator.comparing(User::getId));
+        assertPage(updated.subList(count, count + 1), count + 1, next);
+        users.delete(added.getId()).orElseThrow();
+        assertPage(List.of(), count, next);
+        assertPage(expected.subList(count - 2, count), count, last);
+    }
+
+    @Test
+    void emptyDatabaseReturnsAnEmptyPageAndZeroTotal() {
+        assumeFalse(users.findAll().iterator().hasNext(),
+                "Empty-database case requires an empty socialnetwork_test database.");
+        assertPage(List.of(), 0, new Pageable(0, 10));
+    }
+
+    private void assertPage(List<User> expected, long total, Pageable request) {
+        var page = users.findAllOnPage(request);
+        assertEquals(total, page.totalNumberOfElements());
+        assertEquals(expected.size(), page.elementsOnPage().size());
+        for (int i = 0; i < expected.size(); i++) {
+            assertUser(expected.get(i), page.elementsOnPage().get(i));
+        }
+    }
+
     @Test
     void saveGeneratesPositiveDistinctIdsAndAssignsThemToObjects() {
         assertTrue(users.generatesIds());

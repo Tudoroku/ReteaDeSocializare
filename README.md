@@ -1,6 +1,6 @@
 # Java Social Network
 
-A Java console application developed for **MAP (Advanced Programming Methods)**. Lab 5 adds PostgreSQL persistence to the existing university project, while preserving interchangeable memory and file repositories.
+A Java console application developed for **MAP (Advanced Programming Methods)**. Lab 6 adds SQL pagination for users and friends on top of Lab 5's PostgreSQL persistence.
 
 The application manages users and friendships, counts communities, and identifies the most sociable community by its longest simple path.
 
@@ -9,6 +9,7 @@ The application manages users and friendships, counts communities, and identifie
 - [Overview](#overview)
 - [Technology stack](#technology-stack)
 - [Architecture](#architecture)
+- [SQL pagination](#sql-pagination)
 - [Persistence modes](#persistence-modes)
 - [Database schema](#database-schema)
 - [Getting started](#getting-started)
@@ -25,6 +26,7 @@ The console supports:
 
 - Adding and deleting users.
 - Adding and deleting undirected friendships.
+- Browsing users and the friends of a selected user in DATABASE mode.
 - Counting communities (connected components), including isolated users.
 - Finding the community containing the longest simple path, measured in edges. A simple path never visits a user twice.
 
@@ -109,7 +111,15 @@ ReteaDeSocializare/
 | `delete(ID id)` | `Optional<E>` containing the deleted entity, or empty if absent |
 | `update(E entity)` | Empty `Optional<E>` on success; the supplied entity when its ID is absent |
 
-Validation and argument handling depend on the implementation. MEMORY repositories do not automatically apply domain validators; the services still enforce their rules. Repository update and retrieval methods are available in Java, but the console has no user-listing or user-update command.
+Validation and argument handling depend on the implementation. MEMORY repositories do not automatically apply domain validators. The services still enforce their rules. User updates are available through the Java repository API.
+
+## SQL pagination
+
+The console asks `UserService` for pages of users and `FriendshipService` for pages of a selected user's friends. The services check the specialized repository interfaces for pagination support. `UserPagingRepository` combines `UserRepository` with the generic `PagingRepository`. `FriendshipPagingRepository` extends `FriendshipRepository` with a query that takes a user ID and returns users. These interfaces keep pagination separate from CRUD and ID generation, so MEMORY and FILE can continue using the base contracts. Community analysis still reads the complete graph.
+
+`Pageable` validates the zero-based page index and positive size and calculates a `long` offset. `Page<E>` copies the list structure and carries a `long` total count. PostgreSQL sorts by user ID and applies `LIMIT` and `OFFSET` before sending rows to Java. The friends query joins directly to the other endpoint of each matching friendship in a single SELECT, so fetching a page requires no per-friend lookups. Each repository calculates `COUNT(*)` on the same connection in a read-only repeatable-read transaction so the page and count agree even when another session writes.
+
+The console displays one-based page numbers and recalculates the page count on every fetch. An empty dataset prints a message. If a deletion removes the requested page, the console loads the last available page. Each navigation request uses a fresh database snapshot, so concurrent changes can shift rows between pages. Deep offsets and exact counts can become expensive on large tables.
 
 ## Persistence modes
 
@@ -151,14 +161,13 @@ User insertion omits the ID and uses `INSERT ... RETURNING id`. `UserDbRepositor
 
 ## Getting started
 
-### 1. Clone the Lab 5 branch
+### 1. Open the Lab 6 checkout
 
 ```powershell
-git clone --branch lab5 https://github.com/Tudoroku/ReteaDeSocializare.git
 Set-Location ReteaDeSocializare
 ```
 
-On Unix/macOS, use `cd ReteaDeSocializare` after cloning.
+On Unix/macOS, use `cd ReteaDeSocializare`.
 
 ### 2. Select Java 27
 
@@ -193,6 +202,7 @@ Copy only when creating the local file for the first time; preserve an existing 
 
 ```properties
 repository.type=DATABASE
+page.size=10
 
 users.file=data/utilizatori.txt
 friendships.file=data/prietenii.txt
@@ -203,6 +213,8 @@ db.password=<database_password>
 ```
 
 Replace the placeholders locally. **`src/main/resources/config.properties` is Git-ignored and must remain uncommitted.** Do not put real credentials in documentation or JDBC URLs. DATABASE requires a nonblank URL and username and a present password property; an empty password is accepted if local authentication permits it.
+
+DATABASE also requires `page.size` to be a positive integer. Add `page.size=10` to an existing local configuration. Use a smaller value such as `2` for the demonstration. MEMORY and FILE ignore this setting.
 
 ### 5. Run the console
 
@@ -267,14 +279,29 @@ The fixture skips integration tests when required variables are absent. Configur
 - Never recreate schemas, truncate tables, or reset sequences.
 - Track test-created users and clean up only their rows and associated test friendships after each case. Identity sequences may advance; forced termination can prevent cleanup.
 
-Use an isolated test database without concurrent writes.
+Use an isolated test database without concurrent writes. Start with an empty `users` table to exercise the empty-database pagination case. That case skips if pre-existing users are present. The fixture preserves pre-existing data.
 
-### Recorded verification
+### Lab 6 verification
+
+On 2026-11-27, `.\gradlew.bat clean test --console=plain` completed successfully with JDK 27 and a disposable PostgreSQL 18.6 instance. The test database was empty before the run. The JUnit XML reports recorded these results.
+
+| Suite | Passed | Failed | Errors | Skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Database-independent tests | 113 | 0 | 0 | 0 |
+| User PostgreSQL integration | 14 | 0 | 0 | 0 |
+| Friendship PostgreSQL integration | 12 | 0 | 0 | 0 |
+| **Total** | **139** | **0** | **0** | **0** |
+
+The console demonstration used page size 2 and the same disposable database. It verified next and previous navigation, both page boundaries, and the user page count growing from two to three. Deleting the only user on page three from a second console reduced the count to two. The open listing recovered to the last available page on the next request. The friend listing handled the selected user appearing in either friendship column and returned friends in user ID order. Adding and deleting a friendship changed the count from one page to two and back. The console also displayed the no-friends message.
+
+Startup checks covered missing, blank, malformed, zero, negative, and overflowing DATABASE page sizes. The console also verified MEMORY user creation, FILE persistence across restart, and the Lab 4 demo. Demonstration rows were removed from the disposable database afterward.
+
+### Lab 5 verification
 
 - The earlier Codex environment run passed **98 non-database tests**; PostgreSQL tests were skipped because database settings were absent.
-- A subsequent run on the user's local PostgreSQL installation successfully executed **21 integration tests**: 11 user-repository tests and 10 friendship-repository tests, with **0 failures and 0 skipped tests**. The current JUnit XML reports corroborate those integration results.
+- A subsequent run on the user's local PostgreSQL installation successfully executed all **21 Lab 5 integration tests**, with **0 failures and 0 skipped tests**.
 
-These are recorded results, not a claim that documentation changes reran the suite. Inspect `build/reports/tests/test/index.html` and `build/test-results/test/` after your own run. See [LAB5_TESTING.md](LAB5_TESTING.md) for coverage and verification details.
+See [LAB5_TESTING.md](LAB5_TESTING.md) for the historical verification details. Gradle writes the current reports to `build/reports/tests/test/index.html` and `build/test-results/test/`.
 
 ## SQL injection protection
 
@@ -342,9 +369,19 @@ Messages include the failed operation without exposing raw driver diagnostics, c
 | `4` | Delete friendship using two user IDs |
 | `5` | Display the number of communities |
 | `6` | Display the most sociable community as user IDs, or report an empty network |
+| `7` | List users by ID in DATABASE mode |
+| `8` | List the friends of a selected user by ID in DATABASE mode |
 | `0` | Exit |
 
-### Suggested workflow
+### Lab 6 pagination
+
+1. Use a dedicated demonstration database with the schema above. Set `repository.type=DATABASE` and `page.size=2` in the local configuration, then run the console.
+2. On an empty database, add four users with option `1` and record the generated IDs. Choose `7` and press `N`, `P`, and `Q` to visit pages 1 and 2 and return to the menu.
+3. Add a fifth user with `1`. List users again and press `N` twice to see `Page 3 of 3` with one row. Return with `Q`, delete the fifth user with `2`, and list users again to see two pages.
+4. With option `3`, connect the second user to the first, third, and fourth users. Choose `8` and enter the second user's ID. The first page shows the first and third users in ID order. Press `N` to see the fourth user on the last page and `P` to go back.
+5. Return with `Q` and remove the friendship to the fourth user with `4`. Option `8` now shows a single page for the second user. Enter the fourth user's ID with `8` to see the no-friends message.
+
+### Lab 5 persistence and CRUD
 
 1. Select DATABASE and start the console. Add at least three users with option `1` and record their displayed generated IDs.
 2. Add friendships with option `3`, then use `5` and `6` to demonstrate community analysis. Use `4` and `2` to demonstrate relationship and user deletion with dedicated demonstration records.
@@ -355,7 +392,7 @@ Messages include the failed operation without exposing raw driver diagnostics, c
    SELECT id1, id2, friends_from FROM friendships ORDER BY id1, id2;
    ```
 
-4. Exit and restart. Run the PostgreSQL queries again and repeat community analysis to verify persistence. The console does not provide a listing command.
+4. Exit and restart. Run the PostgreSQL queries again and repeat community analysis to verify persistence. In DATABASE mode, options `7` and `8` also show persisted records.
 5. Change `repository.type` to FILE, restart, and demonstrate persistence in the configured files with explicit IDs. Switch to MEMORY, restart, add records, and restart again to show that those records disappear. Each mode uses its own storage; switching does not transfer records. Restore the intended mode afterward.
 6. Return to DATABASE and add a user whose first name is exactly `'); DROP TABLE users; --`, with an ordinary last name. Inspect the row using the read-only queries above, confirm the exact text and intact table, and add another ordinary user. Enter the payload as console text only. FILE rejects the same name because of the delimiter. Clean up only your demonstration records.
 7. To demonstrate graceful connection failure, exit and temporarily change the local `db.url` to a verified unused port, for example `jdbc:postgresql://127.0.0.1:1/socialnetwork`. Restart in DATABASE mode and choose `5`. Expect `Error: Database connection unavailable while retrieving users`, without a stack trace. Exit, restore the original URL, and restart. This simulates an unavailable endpoint; it does not stop the PostgreSQL server.

@@ -33,6 +33,7 @@ public class Main {
     }
     // repos and validators
     RepositoryFactory repoFactory = new RepositoryFactory();
+    var pageSize = repoFactory.getPageSize();
 
     UserValidator userValidator = new UserValidator();
     UserRepository userRepo = repoFactory.createUserRepository(userValidator);
@@ -57,7 +58,8 @@ public class Main {
     UI ui = new ConsoleUI(
             communityService,
             friendshipService,
-            userService
+            userService,
+            pageSize
     );
 
     ui.start();

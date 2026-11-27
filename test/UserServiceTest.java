@@ -8,12 +8,33 @@ import org.junit.jupiter.api.function.Executable;
 import repository.FriendshipRepository;
 import repository.InMemoryFriendshipRepository;
 import repository.InMemoryUserRepository;
+import repository.UserPagingRepository;
 import service.UserService;
+import util.paging.Page;
+import util.paging.Pageable;
 import validation.UserValidator;
 import validation.ValidationException;
 
+import java.util.List;
 
 public class UserServiceTest {
+    @Test
+    void delegatesPaginationThroughTheCapabilityInterface() {
+        Pageable request = new Pageable(1, 2);
+        var expected = new Page<>(List.of(new User(5L, "Alice", "Brown")), 3);
+        class PagedUsers extends InMemoryUserRepository implements UserPagingRepository {
+            @Override
+            public Page<User> findAllOnPage(Pageable pageable) {
+                assertSame(request, pageable);
+                return expected;
+            }
+        }
+        var service = new UserService(new PagedUsers(), new UserValidator(), new InMemoryFriendshipRepository());
+        assertTrue(service.supportsUserPagination());
+        assertFalse(service.generatesUserIds());
+        assertSame(expected, service.getUsersOnPage(request));
+    }
+
 
     @Test
     void memoryAcceptsNamesWithFileDelimitersThroughProductionValidation() {
@@ -102,6 +123,8 @@ public class UserServiceTest {
         User user = new User("Ana", "Popescu");
 
         assertTrue(service.generatesUserIds());
+        assertFalse(service.supportsUserPagination());
+        assertThrows(UnsupportedOperationException.class, () -> service.getUsersOnPage(new Pageable(0, 1)));
         assertNull(user.getId());
         assertEquals(42L, service.addUser(user));
         assertEquals(42L, user.getId());

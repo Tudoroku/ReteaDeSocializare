@@ -6,12 +6,15 @@ import org.junit.jupiter.api.Test;
 import repository.RepositoryException;
 import repository.db.FriendshipDbRepository;
 import service.UserService;
+import util.paging.Page;
+import util.paging.Pageable;
 import validation.FriendshipValidator;
 import validation.UserValidator;
 import validation.ValidationException;
 
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -19,6 +22,63 @@ import static org.junit.jupiter.api.Assertions.*;
 class FriendshipDbRepositoryIntegrationTest extends JdbcTestSupport {
     // PostgreSQL timestamps have microsecond precision; avoid unstable nanosecond round trips.
     private static final LocalDateTime DATE = LocalDateTime.of(2025, 2, 3, 10, 20, 30, 123456000);
+
+    @Test
+    void pagesOppositeEndpointsInOrderAndExcludesUnrelatedUsers() {
+        var repo = friendships();
+        User lower = createUser();
+        User selected = createUser();
+        User higher = createUser();
+        User highest = createUser();
+        User unrelated = createUser();
+
+        repo.save(new Friendship(selected.getId(), highest.getId(), DATE));
+        repo.save(new Friendship(selected.getId(), lower.getId(), DATE));
+        repo.save(new Friendship(selected.getId(), higher.getId(), DATE));
+        repo.save(new Friendship(unrelated.getId(), lower.getId(), DATE));
+
+        var first = repo.findFriendsOnPage(selected.getId(), new Pageable(0, 2));
+        assertEquals(3L, first.totalNumberOfElements());
+        assertEquals(List.of(lower, higher), first.elementsOnPage());
+        assertUser(lower, first.elementsOnPage().get(0));
+        assertUser(higher, first.elementsOnPage().get(1));
+
+        var last = repo.findFriendsOnPage(selected.getId(), new Pageable(1, 2));
+        assertEquals(3L, last.totalNumberOfElements());
+        assertEquals(List.of(highest), last.elementsOnPage());
+        assertUser(highest, last.elementsOnPage().get(0));
+
+        var beyond = repo.findFriendsOnPage(selected.getId(), new Pageable(2, 2));
+        assertEquals(3L, beyond.totalNumberOfElements());
+        assertTrue(beyond.elementsOnPage().isEmpty());
+    }
+
+    @Test
+    void friendTotalsFollowFriendshipInsertionAndDeletion() {
+        var repo = friendships();
+        User selected = createUser();
+        User first = createUser();
+        User second = createUser();
+        Pageable start = new Pageable(0, 1);
+        Pageable next = new Pageable(1, 1);
+        assertEquals(new Page<>(List.of(), 0), repo.findFriendsOnPage(selected.getId(), start));
+
+        repo.save(new Friendship(selected.getId(), first.getId(), DATE));
+        var oneFriend = repo.findFriendsOnPage(selected.getId(), start);
+        assertEquals(1L, oneFriend.totalNumberOfElements());
+        assertEquals(List.of(first), oneFriend.elementsOnPage());
+
+        Friendship added = new Friendship(selected.getId(), second.getId(), DATE);
+        repo.save(added);
+        var twoFriends = repo.findFriendsOnPage(selected.getId(), next);
+        assertEquals(2L, twoFriends.totalNumberOfElements());
+        assertEquals(List.of(second), twoFriends.elementsOnPage());
+
+        repo.delete(added.getId()).orElseThrow();
+        var removed = repo.findFriendsOnPage(selected.getId(), next);
+        assertEquals(1L, removed.totalNumberOfElements());
+        assertTrue(removed.elementsOnPage().isEmpty());
+    }
 
     private FriendshipDbRepository friendships() {
         return new FriendshipDbRepository(new FriendshipValidator(users), url, username, password);

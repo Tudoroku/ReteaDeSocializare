@@ -3,7 +3,10 @@ package service;
 import domain.Friendship;
 import domain.User;
 import repository.FriendshipRepository;
+import repository.UserPagingRepository;
 import repository.UserRepository;
+import util.paging.Page;
+import util.paging.Pageable;
 import validation.Validator;
 import repository.RepositoryException;
 
@@ -51,6 +54,35 @@ public class UserService {
     public boolean generatesUserIds() {
         return userRepo.generatesIds();
     }
+
+    /**
+     * Reports whether the configured repository supports user pagination.
+     *
+     * @return true if paginated user queries are available
+     */
+    public boolean supportsUserPagination() {
+        return userRepo instanceof UserPagingRepository;
+    }
+
+    /**
+     * Retrieves a page of users from the configured repository.
+     *
+     * @param pageable the non-null page request
+     * @return the users on the requested page and the total user count
+     * @throws IllegalArgumentException if the page request is null
+     * @throws UnsupportedOperationException if the repository does not support pagination
+     * @throws RepositoryException if persistence access fails
+     */
+    public Page<User> getUsersOnPage(Pageable pageable) {
+        if (!(userRepo instanceof UserPagingRepository pagingRepository)) {
+            throw new UnsupportedOperationException("User pagination is unavailable in this storage mode.");
+        }
+        if (pageable == null) {
+            throw new IllegalArgumentException("Page request cannot be null.");
+        }
+        return pagingRepository.findAllOnPage(pageable);
+    }
+
     /**
      * Deletes a user after deleting all friendships involving that user.
      * If a deletion fails, any friendships already deleted are not restored.
