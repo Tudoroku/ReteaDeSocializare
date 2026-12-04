@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<GridPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+          fx:controller="controller.SendFriendRequestController" stylesheets="@style.css"
+          hgap="12" vgap="12" prefWidth="400">
+    <padding><Insets top="20" right="20" bottom="20" left="20"/></padding>
+    <Label fx:id="senderLabel" wrapText="true" GridPane.rowIndex="0" GridPane.columnSpan="2"/>
+    <TextField fx:id="recipientId" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+    <Label text="_Recipient user ID" mnemonicParsing="true" labelFor="$recipientId" GridPane.rowIndex="1"/>
+    <HBox spacing="8" alignment="CENTER_RIGHT" GridPane.rowIndex="2" GridPane.columnSpan="2">
+        <Button text="Cancel" cancelButton="true" onAction="#onCancel"/>
+        <Button text="Send" defaultButton="true" onAction="#onSend" styleClass="primary"/>
+    </HBox>
+</GridPane>

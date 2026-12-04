@@ -1,3 +1,5 @@
+package app;
+
 import domain.Friendship;
 import repository.*;
 import service.*;
@@ -15,7 +17,9 @@ import java.util.function.Predicate;
  * services and the console interface. The implicit public constructor has no
  * initialization behavior; startup is performed by {@link #main(String[])}.
  */
-public class Main {
+public class ConsoleMain {
+  private ConsoleMain() {
+  }
   /**
    * Builds the application from the configured storage type and runs its console UI.
    * Startup failures propagate before the console error handling is active.
@@ -149,7 +153,7 @@ public class Main {
     users.stream()
             .sorted(Comparator.comparing(User::getLastName)
                     .thenComparing(User::getFirstName))
-            .map(Main::formatUser)
+            .map(ConsoleMain::formatUser)
             .forEach(System.out::println);
   }
   /**

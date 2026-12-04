@@ -1,0 +1,36 @@
+.root {
+    -fx-font-size: 13px;
+    -fx-background-color: #f5f7fb;
+    -fx-accent: #2863ae;
+}
+
+.title {
+    -fx-font-size: 26px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #18304a;
+}
+
+.section-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #18304a;
+}
+
+.account-bar {
+    -fx-background-color: #e7eef9;
+    -fx-background-radius: 6px;
+    -fx-padding: 10px 12px;
+}
+
+.page-number {
+    -fx-text-fill: #425570;
+}
+
+.button {
+    -fx-padding: 6px 12px;
+}
+
+.primary {
+    -fx-base: #2b5f9e;
+    -fx-text-fill: white;
+}

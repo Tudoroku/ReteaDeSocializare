@@ -3,6 +3,7 @@ package repository;
 
 import domain.Friendship;
 import domain.User;
+import repository.db.FriendRequestDbRepository;
 import repository.db.FriendshipDbRepository;
 import repository.db.UserDbRepository;
 import repository.file.FriendshipFileRepository;
@@ -30,6 +31,30 @@ public class RepositoryFactory {
 
     private final Properties properties;
     private final RepositoryType type;
+
+    /**
+     * Creates the PostgreSQL friend-request repository and checks its schema.
+     * @return the request workflow repository using the same settings as the Lab 6 repositories
+     * @throws IllegalArgumentException if DATABASE mode or a database setting is missing
+     * @throws RepositoryException if the request schema cannot be accessed
+     */
+    public FriendRequestRepository createFriendRequestRepository() {
+        if (type != RepositoryType.DATABASE) {
+            throw new IllegalArgumentException("The Lab 7 GUI requires repository.type=DATABASE.");
+        }
+        var repository = new FriendRequestDbRepository(databaseSetting("db.url"),
+                databaseSetting("db.user"), databaseSetting("db.password"));
+        repository.verifySchema();
+        return repository;
+    }
+
+    private String databaseSetting(String key) {
+        String value = properties.getProperty(key);
+        if (value == null || (!key.equals("db.password") && value.isBlank())) {
+            throw new IllegalArgumentException("Missing " + key + " in config.properties!");
+        }
+        return value;
+    }
 
     /**
      * Loads properties and selects the case-sensitive {@code repository.type}.
@@ -123,25 +148,8 @@ public class RepositoryFactory {
                     }
                     return new UserFileRepository(filename.trim(), validator);
                 },
-                RepositoryType.DATABASE, () -> {
-                    String url = properties.getProperty("db.url");
-                    String user = properties.getProperty("db.user");
-                    String password = properties.getProperty("db.password");
-                    if (url == null || url.isBlank())
-                    {
-                        throw new IllegalArgumentException("Missing db.url in config.properties!");
-                    }
-                    if (user == null || user.isBlank())
-                    {
-                        throw new IllegalArgumentException("Missing db.user in config.properties!");
-                    }
-                    if (password == null) {
-                        throw new IllegalArgumentException(
-                                "Missing db.password in config.properties!"
-                        );
-                    }
-                    return new UserDbRepository(validator, url, user, password);
-                });
+                RepositoryType.DATABASE, () -> new UserDbRepository(validator, databaseSetting("db.url"),
+                        databaseSetting("db.user"), databaseSetting("db.password")));
 
                 return factories.get(type).get();
 
@@ -170,23 +178,8 @@ public class RepositoryFactory {
                     }
                     return new FriendshipFileRepository(filename.trim(), validator);
                 },
-                RepositoryType.DATABASE, () -> {
-                    String url = properties.getProperty("db.url");
-                    String user = properties.getProperty("db.user");
-                    String password = properties.getProperty("db.password");
-
-                    if (url == null || url.isBlank()) {
-                        throw new IllegalArgumentException("Missing db.url in config.properties!");
-                    }
-                    if (user == null || user.isBlank()) {
-                        throw new IllegalArgumentException("Missing db.user in config.properties!");
-                    }
-                    if (password == null) {
-                        throw new IllegalArgumentException("Missing db.password in config.properties!");
-                    }
-
-                    return new FriendshipDbRepository(validator, url, user, password);
-                }
+                RepositoryType.DATABASE, () -> new FriendshipDbRepository(validator, databaseSetting("db.url"),
+                        databaseSetting("db.user"), databaseSetting("db.password"))
         );
 
         return factories.get(type).get();

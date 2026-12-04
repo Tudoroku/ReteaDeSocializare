@@ -8,6 +8,8 @@ import repository.FriendshipRepository;
 import repository.UserRepository;
 import util.paging.Page;
 import util.paging.Pageable;
+import utils.observer.ObservableService;
+import utils.observer.SocialChange;
 
 import java.util.List;
 
@@ -15,7 +17,7 @@ import java.util.List;
  * Constructs normalized friendships, checks participating users on insertion,
  * and delegates storage and deletion to the friendship repository.
  */
-public class FriendshipService {
+public class FriendshipService extends ObservableService {
     private final UserRepository userRepo;
     private final FriendshipRepository friendshipRepo;
 
@@ -50,6 +52,7 @@ public class FriendshipService {
             throw new IllegalArgumentException("Users not found");
         }
         friendshipRepo.save(friendship);
+        notifyObservers(SocialChange.FRIENDSHIP_ADDED);
     }
 
     /**
@@ -65,6 +68,7 @@ public class FriendshipService {
     {
         friendshipRepo.delete(new FriendshipId(id1, id2))
                 .orElseThrow(() -> new IllegalArgumentException("Invalid ID"));
+        notifyObservers(SocialChange.FRIENDSHIP_DELETED);
     }
 
     /**

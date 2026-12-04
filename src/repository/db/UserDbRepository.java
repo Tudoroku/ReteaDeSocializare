@@ -31,6 +31,12 @@ public class UserDbRepository implements UserPagingRepository {
     public boolean generatesIds() {
         return true;
     }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean cascadesFriendshipDeletion() {
+        return true;
+    }
     /**
      * Stores non-null dependencies without opening a connection.
      * @param validator the validator used before save and update

@@ -220,22 +220,29 @@ public class FriendshipDbRepository implements FriendshipPagingRepository {
             throw new IllegalArgumentException("Friendship already exists!");
         }
 
-        String sql = """
-                INSERT INTO friendships (id1, id2, friends_from)
-                VALUES (?, ?, ?)
-                """;
+        try (Connection c = DriverManager.getConnection(url, user, password)) {
+            insert(c, entity);
+        } catch (SQLException e) {
+            throw JdbcErrors.failure("saving friendship", e);
+        }
+    }
 
-        try (Connection c = DriverManager.getConnection(url, user, password);
-             PreparedStatement ps = c.prepareStatement(sql)) {
-
+    /**
+     * Inserts a validated friendship on the caller's connection, including during approval.
+     * @param connection the open connection owned by the caller
+     * @param entity the friendship to insert
+     * @throws SQLException if the insert fails
+     */
+    static void insert(Connection connection, Friendship entity) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement("""
+                INSERT INTO friendships (id1, id2, friends_from) VALUES (?, ?, ?)
+                """)) {
             ps.setLong(1, entity.getId().firstId());
             ps.setLong(2, entity.getId().secondId());
             ps.setTimestamp(3, Timestamp.valueOf(entity.getCreatedAt()));
 
             ps.executeUpdate();
 
-        } catch (SQLException e) {
-            throw JdbcErrors.failure("saving friendship", e);
         }
     }
 

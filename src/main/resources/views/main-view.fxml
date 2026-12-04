@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="controller.MainController" stylesheets="@style.css"
+      prefWidth="1080" prefHeight="740" spacing="14">
+    <padding><Insets top="20" right="22" bottom="20" left="22"/></padding>
+
+    <Label text="Social Network" styleClass="title"/>
+    <VBox spacing="8" VBox.vgrow="ALWAYS">
+        <HBox alignment="CENTER_LEFT" spacing="8">
+            <Label text="Users" styleClass="section-title"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button text="Add user" onAction="#onAdd" styleClass="primary"/>
+            <Button fx:id="editUser" text="Edit user" onAction="#onEdit"/>
+            <Button fx:id="deleteUser" text="Delete user" onAction="#onDelete"/>
+        </HBox>
+        <TableView fx:id="userTable" VBox.vgrow="ALWAYS" minHeight="105">
+            <columnResizePolicy><TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN"/></columnResizePolicy>
+            <placeholder><Label text="No users on this page"/></placeholder>
+            <columns>
+                <TableColumn fx:id="userId" text="ID" prefWidth="75" sortable="false"/>
+                <TableColumn fx:id="userFirst" text="First name" prefWidth="142" sortable="false"/>
+                <TableColumn fx:id="userLast" text="Last name" prefWidth="142" sortable="false"/>
+            </columns>
+        </TableView>
+        <HBox alignment="CENTER_LEFT" spacing="10">
+            <Button fx:id="previousUsers" text="Previous" onAction="#onPreviousUsers"/>
+            <Label fx:id="userPage" styleClass="page-number"/>
+            <Button fx:id="nextUsers" text="Next" onAction="#onNextUsers"/>
+        </HBox>
+    </VBox>
+
+    <HBox alignment="CENTER_LEFT" spacing="12" styleClass="account-bar">
+        <Label fx:id="currentUser" styleClass="section-title" maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
+        <Button fx:id="sendRequest" text="Send friend request" onAction="#onSendRequest" styleClass="primary"/>
+    </HBox>
+
+    <HBox spacing="16" VBox.vgrow="ALWAYS">
+        <VBox spacing="8" prefWidth="390" HBox.hgrow="ALWAYS">
+            <Label text="Friends" styleClass="section-title"/>
+            <TableView fx:id="friendTable" VBox.vgrow="ALWAYS" minHeight="105">
+            <columnResizePolicy><TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN"/></columnResizePolicy>
+            <placeholder><Label text="No friends to display"/></placeholder>
+            <columns>
+                <TableColumn fx:id="friendId" text="ID" prefWidth="75" sortable="false"/>
+                <TableColumn fx:id="friendFirst" text="First name" prefWidth="142" sortable="false"/>
+                <TableColumn fx:id="friendLast" text="Last name" prefWidth="142" sortable="false"/>
+            </columns>
+        </TableView>
+            <HBox alignment="CENTER_LEFT" spacing="10">
+                <Button fx:id="previousFriends" text="Previous" onAction="#onPreviousFriends"/>
+                <Label fx:id="friendPage" styleClass="page-number"/>
+                <Button fx:id="nextFriends" text="Next" onAction="#onNextFriends"/>
+            </HBox>
+        </VBox>
+        <VBox spacing="8" prefWidth="565" HBox.hgrow="ALWAYS">
+            <Label text="Received friend requests" styleClass="section-title"/>
+            <TableView fx:id="requestTable" VBox.vgrow="ALWAYS" minHeight="105">
+                <columnResizePolicy><TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN"/></columnResizePolicy>
+                <placeholder><Label text="No received requests to display"/></placeholder>
+                <columns>
+                    <TableColumn fx:id="requestId" text="ID" prefWidth="70" sortable="false"/>
+                    <TableColumn fx:id="requestSender" text="Sender ID" prefWidth="100" sortable="false"/>
+                    <TableColumn fx:id="requestStatus" text="Status" prefWidth="112" sortable="false"/>
+                    <TableColumn fx:id="requestDate" text="Created" prefWidth="170" sortable="false"/>
+                </columns>
+            </TableView>
+            <HBox alignment="CENTER_RIGHT" spacing="8">
+                <Button fx:id="rejectRequest" text="Reject" onAction="#onReject"/>
+                <Button fx:id="acceptRequest" text="Accept" onAction="#onAccept" styleClass="primary"/>
+            </HBox>
+        </VBox>
+    </HBox>
+</VBox>
