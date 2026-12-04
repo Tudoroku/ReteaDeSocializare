@@ -32,6 +32,14 @@ public class FriendshipService extends ObservableService {
     }
 
     /**
+     * Reports which friendship creation workflow the current storage mode supports.
+     * @return true when the legacy console can create friendships directly
+     */
+    public boolean allowsDirectCreation() {
+        return friendshipRepo.allowsDirectCreation();
+    }
+
+    /**
      * Constructs a friendship dated now, checks both users, then delegates insertion.
      * The service itself does not invoke a validator; a FILE repository validates
      * again before storing. Reversed IDs identify the same friendship.
@@ -41,11 +49,15 @@ public class FriendshipService extends ObservableService {
      *         the repository already contains the friendship
      * @throws validation.ValidationException if the repository's validator rejects the friendship
      * @throws repository.RepositoryException if repository persistence fails
-     * @throws UnsupportedOperationException if a delegated operation is not implemented
+     * @throws UnsupportedOperationException if friendships must be created through invitations
+     *         or a delegated operation is not implemented
      * @throws NullPointerException if a required repository dependency is null
      */
     public void addFriendship(Long id1, Long id2)
     {
+        if (!allowsDirectCreation()) {
+            throw new UnsupportedOperationException("Use the JavaFX friend-request workflow to create database friendships.");
+        }
         Friendship friendship = new Friendship(id1, id2);
         if (userRepo.findOne(id1).isEmpty() || userRepo.findOne(id2).isEmpty())
         {

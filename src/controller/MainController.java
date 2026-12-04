@@ -224,6 +224,16 @@ public final class MainController implements Observer<SocialChange> {
         respond(requestService::rejectRequest, "Could not reject request");
     }
 
+    /** Reloads the user page and selected account after a failed read or an edit conflict. */
+    @FXML
+    private void onRefresh() {
+        perform("Could not refresh the current view", () -> {
+            Long previousUser = selectedUserId();
+            reloadUsers(userCursor.index());
+            reloadAccount(!Objects.equals(previousUser, selectedUserId()));
+        });
+    }
+
     /** Moves to the preceding page of users. */
     @FXML
     private void onPreviousUsers() {
@@ -258,6 +268,11 @@ public final class MainController implements Observer<SocialChange> {
         });
     }
 
+    /**
+     * Loads a valid user page, preserving selection by ID when that ID is still on the page.
+     * The caller refreshes account data after table replacement to avoid transient selection reads.
+     * @param index the requested zero-based user page
+     */
     private void reloadUsers(int index) {
         Long previousUser = selectedUserId();
         var page = userCursor.load(index, pageSize, userService::getUsersOnPage);
@@ -273,6 +288,11 @@ public final class MainController implements Observer<SocialChange> {
         showPage(userCursor, userPage, previousUsers, nextUsers);
     }
 
+    /**
+     * Invalidates inbox actions before reading either list, so a failed read cannot leave
+     * a stale invitation actionable.
+     * @param resetFriends true when the selected account changes, to start at its first friend page
+     */
     private void reloadAccount(boolean resetFriends) {
         requestTable.getSelectionModel().clearSelection();
         requests.clear();
@@ -331,11 +351,29 @@ public final class MainController implements Observer<SocialChange> {
         }
     }
 
+    /**
+     * Submits the selected response and reconciles the view when the business rules reject it.
+     * @param operation the requested service mutation
+     * @param failureTitle the operation title for any error dialog
+     */
     private void respond(BiConsumer<Long, Long> operation, String failureTitle) {
         User user = selectedUser();
         FriendRequest request = requestTable.getSelectionModel().getSelectedItem();
         if (canRespond(user, request)) {
-            perform(failureTitle, () -> operation.accept(request.getId(), user.getId()));
+            try {
+                operation.accept(request.getId(), user.getId());
+            } catch (IllegalArgumentException e) {
+                String message = e.getMessage();
+                try {
+                    reloadAccount(false);
+                } catch (ValidationException | RepositoryException | IllegalArgumentException refreshFailure) {
+                    message += "\n\nCould not refresh the current account. Use Refresh to retry. "
+                            + refreshFailure.getMessage();
+                }
+                MessageAlert.error(owner(), failureTitle, message);
+            } catch (ValidationException | RepositoryException e) {
+                MessageAlert.error(owner(), failureTitle, e.getMessage());
+            }
         }
     }
 

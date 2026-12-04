@@ -6,7 +6,13 @@ import domain.FriendshipId;
 
 import java.util.List;
 
-/** Stores friend requests and their guarded workflow operations. */
+/**
+ * Stores friend requests and their guarded workflow operations.
+ * The inherited CRUD writes are low-level persistence operations for callers that already
+ * maintain lifecycle invariants, such as a fixture testing row mapping. They do not authorize
+ * responses or create the associated friendship. Application writes use
+ * {@link #savePending}, {@link #approvePending} and {@link #rejectPending}.
+ */
 public interface FriendRequestRepository extends Repository<Long, FriendRequest> {
     /**
      * Reads all received requests, newest first, including completed requests.

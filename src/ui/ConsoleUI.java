@@ -113,7 +113,9 @@ public class ConsoleUI implements UI{
         System.out.println("========== SOCIAL NETWORK ==========\n");
         System.out.println("1. Add user");
         System.out.println("2. Delete user");
-        System.out.println("3. Add friendship");
+        if (friendshipService.allowsDirectCreation()) {
+            System.out.println("3. Add friendship");
+        }
         System.out.println("4. Delete friendship");
         System.out.println("5. Number of communities");
         System.out.println("6. Most sociable community");
@@ -140,6 +142,10 @@ public class ConsoleUI implements UI{
                 deleteUser();
                 break;
             case 3:
+                if (!friendshipService.allowsDirectCreation()) {
+                    System.out.println("Use the JavaFX friend-request workflow to create database friendships.");
+                    break;
+                }
                 addFriendship();
                 break;
             case 4:

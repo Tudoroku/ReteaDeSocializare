@@ -72,6 +72,31 @@ public class UserService extends ObservableService {
         }
         notifyObservers(SocialChange.USER_UPDATED);
     }
+
+    /**
+     * Saves an edit only while the stored user still has the names seen when the form opened.
+     * @param original the snapshot captured before editing
+     * @param replacement the new names and the original user ID
+     * @throws IllegalArgumentException if the IDs differ, the user was deleted or the edit is stale
+     * @throws validation.ValidationException if the new names or ID are invalid
+     * @throws RepositoryException if persistence fails
+     */
+    public void updateUser(User original, User replacement) {
+        validator.validate(replacement);
+        Long id = replacement.getId();
+        if (id == null || original == null || !id.equals(original.getId())) {
+            throw new IllegalArgumentException("The original and replacement must have the same user ID.");
+        }
+        if (!userRepo.updateIfUnchanged(original, replacement)) {
+            if (userRepo.findOne(id).isEmpty()) {
+                throw new IllegalArgumentException("User with ID " + id + " no longer exists.");
+            }
+            throw new IllegalArgumentException("This user changed while you were editing. Close the form, "
+                    + "reload the user list and reopen the user before retrying.");
+        }
+        notifyObservers(SocialChange.USER_UPDATED);
+    }
+
     /**
      * Reports whether a new user receives an identifier from storage.
      * @return true for repositories that generate identifiers

@@ -69,6 +69,7 @@
                 </columns>
             </TableView>
             <HBox alignment="CENTER_RIGHT" spacing="8">
+                <Button fx:id="refresh" text="Refresh" onAction="#onRefresh"/>
                 <Button fx:id="rejectRequest" text="Reject" onAction="#onReject"/>
                 <Button fx:id="acceptRequest" text="Accept" onAction="#onAccept" styleClass="primary"/>
             </HBox>

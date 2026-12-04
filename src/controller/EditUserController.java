@@ -26,7 +26,7 @@ public final class EditUserController {
      */
     public void setService(UserService service, User user) {
         this.service = service;
-        original = user;
+        original = user == null ? null : new User(user.getId(), user.getFirstName(), user.getLastName());
         firstName.setText(user == null ? "" : user.getFirstName());
         lastName.setText(user == null ? "" : user.getLastName());
     }
@@ -41,7 +41,7 @@ public final class EditUserController {
             if (original == null) {
                 service.addUser(new User(first, last));
             } else {
-                service.updateUser(new User(original.getId(), first, last));
+                service.updateUser(original, new User(original.getId(), first, last));
             }
             stage.close();
         } catch (ValidationException | RepositoryException | IllegalArgumentException e) {

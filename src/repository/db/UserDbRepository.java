@@ -66,7 +66,7 @@ public class UserDbRepository implements UserPagingRepository {
             throw new IllegalArgumentException("Id cannot be null!");
         }
         String sql = "SELECT id, first_name, last_name FROM users WHERE id = ?";
-        try (Connection c = DriverManager.getConnection(url, user, password);
+        try (Connection c = JdbcConnections.open(url, user, password);
              PreparedStatement ps = c.prepareStatement(sql))
         {
 
@@ -99,7 +99,7 @@ public class UserDbRepository implements UserPagingRepository {
 
         String sql = "SELECT id, first_name, last_name FROM users ORDER BY id";
 
-        try (Connection c = DriverManager.getConnection(url, user, password);
+        try (Connection c = JdbcConnections.open(url, user, password);
              PreparedStatement ps = c.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
 
@@ -132,7 +132,7 @@ public class UserDbRepository implements UserPagingRepository {
         String countSql = "SELECT COUNT(*) FROM users";
         List<User> users = new ArrayList<>();
 
-        try (Connection c = DriverManager.getConnection(url, user, password)) {
+        try (Connection c = JdbcConnections.open(url, user, password)) {
             c.setReadOnly(true);
             c.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
             c.setAutoCommit(false);
@@ -199,7 +199,7 @@ public class UserDbRepository implements UserPagingRepository {
             RETURNING id
             """;
 
-        try (Connection c = DriverManager.getConnection(url, user, password);
+        try (Connection c = JdbcConnections.open(url, user, password);
              PreparedStatement ps = c.prepareStatement(sql)) {
 
             ps.setString(1, entity.getFirstName());
@@ -239,7 +239,7 @@ public class UserDbRepository implements UserPagingRepository {
             RETURNING id, first_name, last_name
             """;
 
-        try (Connection c = DriverManager.getConnection(url, user, password);
+        try (Connection c = JdbcConnections.open(url, user, password);
              PreparedStatement ps = c.prepareStatement(sql)) {
 
             ps.setLong(1, id);
@@ -275,23 +275,53 @@ public class UserDbRepository implements UserPagingRepository {
 
         validator.validate(entity);
 
+        return updateNames(entity, null) ? Optional.empty() : Optional.of(entity);
+    }
+
+    /**
+     * Compares both original names and writes both new names in a single PostgreSQL statement.
+     * @param original the stored snapshot with the same ID as the replacement
+     * @param replacement the validated replacement names and user ID
+     * @return whether the snapshot matched and was updated
+     * @throws IllegalArgumentException if the snapshots do not identify the same user
+     * @throws RepositoryException if the update fails
+     */
+    @Override
+    public boolean updateIfUnchanged(User original, User replacement) {
+        if (original == null || replacement == null || original.getId() == null
+                || !original.getId().equals(replacement.getId())) {
+            throw new IllegalArgumentException("The original and replacement must have the same user ID.");
+        }
+        validator.validate(replacement);
+        return updateNames(replacement, original);
+    }
+
+    /**
+     * Updates a row by ID, optionally requiring both names to match a prior read.
+     * @param replacement the validated new user values
+     * @param original the snapshot to compare, or null for the generic update contract
+     * @return whether a row was updated
+     */
+    private boolean updateNames(User replacement, User original) {
         String sql = """
             UPDATE users
             SET first_name = ?, last_name = ?
             WHERE id = ?
             """;
+        if (original != null) {
+            sql += " AND first_name = ? AND last_name = ?";
+        }
 
-        try (Connection c = DriverManager.getConnection(url, user, password);
+        try (Connection c = JdbcConnections.open(url, user, password);
              PreparedStatement ps = c.prepareStatement(sql)) {
-
-            ps.setString(1, entity.getFirstName());
-            ps.setString(2, entity.getLastName());
-            ps.setLong(3, entity.getId());
-
-            int rows = ps.executeUpdate();
-
-            return rows == 0 ? Optional.of(entity) : Optional.empty();
-
+            ps.setString(1, replacement.getFirstName());
+            ps.setString(2, replacement.getLastName());
+            ps.setLong(3, replacement.getId());
+            if (original != null) {
+                ps.setString(4, original.getFirstName());
+                ps.setString(5, original.getLastName());
+            }
+            return ps.executeUpdate() == 1;
         } catch (SQLException e) {
             throw JdbcErrors.failure("updating user", e);
         }

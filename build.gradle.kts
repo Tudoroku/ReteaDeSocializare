@@ -43,7 +43,12 @@ application {
 }
 
 tasks.test {
-    useJUnitPlatform()
+    val includeGuiSmoke = providers.gradleProperty("lab7GuiSmoke").isPresent
+    useJUnitPlatform {
+        if (!includeGuiSmoke) {
+            excludeTags("javafx-smoke")
+        }
+    }
 }
 
 tasks.processResources {

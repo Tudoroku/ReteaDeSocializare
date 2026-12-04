@@ -14,8 +14,7 @@ import java.util.function.Predicate;
 
 /**
  * Application entry point that creates configured repositories, validators,
- * services and the console interface. The implicit public constructor has no
- * initialization behavior; startup is performed by {@link #main(String[])}.
+ * services and the console interface. Startup is performed by {@link #main(String[])}.
  */
 public class ConsoleMain {
   private ConsoleMain() {

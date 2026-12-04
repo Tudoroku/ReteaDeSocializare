@@ -21,6 +21,12 @@ import java.util.Optional;
  * Uses JDBC and prepared statements for persistence.
  */
 public class FriendshipDbRepository implements FriendshipPagingRepository {
+    /** {@inheritDoc} */
+    @Override
+    public boolean allowsDirectCreation() {
+        return false;
+    }
+
 
     private final Validator<Friendship> validator;
     private final String url;
@@ -85,7 +91,7 @@ public class FriendshipDbRepository implements FriendshipPagingRepository {
                 WHERE id1 = ? AND id2 = ?
                 """;
 
-        try (Connection c = DriverManager.getConnection(url, user, password);
+        try (Connection c = JdbcConnections.open(url, user, password);
              PreparedStatement ps = c.prepareStatement(sql)) {
 
             ps.setLong(1, friendshipId.firstId());
@@ -120,7 +126,7 @@ public class FriendshipDbRepository implements FriendshipPagingRepository {
                 ORDER BY id1, id2
                 """;
 
-        try (Connection c = DriverManager.getConnection(url, user, password);
+        try (Connection c = JdbcConnections.open(url, user, password);
              PreparedStatement ps = c.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
 
@@ -165,7 +171,7 @@ public class FriendshipDbRepository implements FriendshipPagingRepository {
         String countSql = "SELECT COUNT(*) FROM friendships WHERE id1 = ? OR id2 = ?";
         List<User> friends = new ArrayList<>();
 
-        try (Connection c = DriverManager.getConnection(url, user, password)) {
+        try (Connection c = JdbcConnections.open(url, user, password)) {
             c.setReadOnly(true);
             c.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
             c.setAutoCommit(false);
@@ -220,7 +226,7 @@ public class FriendshipDbRepository implements FriendshipPagingRepository {
             throw new IllegalArgumentException("Friendship already exists!");
         }
 
-        try (Connection c = DriverManager.getConnection(url, user, password)) {
+        try (Connection c = JdbcConnections.open(url, user, password)) {
             insert(c, entity);
         } catch (SQLException e) {
             throw JdbcErrors.failure("saving friendship", e);
@@ -269,7 +275,7 @@ public class FriendshipDbRepository implements FriendshipPagingRepository {
                 WHERE id1 = ? AND id2 = ?
                 """;
 
-        try (Connection c = DriverManager.getConnection(url, user, password);
+        try (Connection c = JdbcConnections.open(url, user, password);
              PreparedStatement ps = c.prepareStatement(sql)) {
 
             ps.setTimestamp(1, Timestamp.valueOf(entity.getCreatedAt()));
@@ -307,7 +313,7 @@ public class FriendshipDbRepository implements FriendshipPagingRepository {
                 RETURNING id1, id2, friends_from
                 """;
 
-        try (Connection c = DriverManager.getConnection(url, user, password);
+        try (Connection c = JdbcConnections.open(url, user, password);
              PreparedStatement ps = c.prepareStatement(sql)) {
 
             ps.setLong(1, friendshipId.firstId());

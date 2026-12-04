@@ -2,7 +2,7 @@
 
 A JavaFX desktop application for MAP (Advanced Programming Methods). Select a user to act as that account, browse their friends and received invitations, and accept or reject pending requests. The GUI reuses the Lab 6 PostgreSQL pagination and adds user CRUD and persistent request history.
 
-[Lab 7 demonstration and defense](LAB7_DEMO.md) · [Lab 6 reference](https://github.com/Tudoroku/ReteaDeSocializare/blob/lab6/README.md) · [Earlier Romanian lab notes](readme.txt) · [Earlier JDBC test setup](LAB5_TESTING.md)
+[Lab 6 reference](https://github.com/Tudoroku/ReteaDeSocializare/blob/lab6/README.md) · [Earlier Romanian lab notes](readme.txt) · [Earlier JDBC test setup](LAB5_TESTING.md)
 
 ## Setup
 
@@ -30,6 +30,8 @@ Use JDK 27 and the Gradle 9.8.0 wrapper. The build uses the Course 9 OpenJFX plu
    On Linux or macOS, use `./gradlew run`.
 
 For earlier lab workflows, use `.\gradlew.bat runConsole` or `.\gradlew.bat runConsole --args=--demo` for the Lab 4 demonstration. The console retains MEMORY, FILE and DATABASE modes, filtering, and the community algorithms. Set `repository.type=MEMORY` for in-memory storage, or `repository.type=FILE` with `users.file` and `friendships.file` pointing to the existing data files.
+
+Direct friendship creation in the console is available in MEMORY and FILE modes. In DATABASE mode, create friendships through an invitation and recipient approval in the JavaFX application. The database console still supports removing friendships, pagination, user operations, and community analysis.
 
 ### Lab 6 schema for a fresh database
 
@@ -72,6 +74,10 @@ Only the recipient can respond, once. Rejecting persists `REJECTED` and allows a
 
 PostgreSQL's partial unique index reserves each unordered pair while a request is pending. When sending or approving, JDBC locks both user rows in ID order and rechecks the friendship. Approval also locks the pending request for the acting recipient. Rejection uses a conditional update. The service publishes the approval event after the transaction commits, so the main window can refresh both requests and friends.
 
+The **Refresh** button reloads the user page and selected account. If a separate window has already processed an invitation, a response attempt displays the reason and refreshes the inbox and friends. If the read fails, the inbox clears and response buttons stay disabled until it can be loaded. User edits compare both original names in the SQL update. If either name changed, close the form, refresh the list, and reopen the user before retrying.
+
+JDBC calls still run synchronously, as in the Course 9 example. By default pgJDBC bounds connection establishment to 5 seconds and socket reads to 12 seconds. PostgreSQL cancels individual lock waits after 3 seconds and statements after 8 seconds, so the server normally reports the failure before the socket deadline. Explicit JDBC URL properties can override these defaults. The deadlines apply to individual waits, and one GUI action can issue several queries.
+
 ## Tests and Javadoc
 
 From the project root on Windows:
@@ -91,4 +97,12 @@ $env:SOCIALNETWORK_TEST_DB_PASSWORD = '<test password>'
 .\gradlew.bat clean test --console=plain
 ```
 
-The approval rollback case additionally uses `SOCIALNETWORK_TEST_DB_LIMITED_USER` and `SOCIALNETWORK_TEST_DB_LIMITED_PASSWORD`. On an isolated test instance, provision a separate login with SELECT on `users`, `friendships`, and `friend_requests`, INSERT on `friendships`, and column-level UPDATE on `users.first_name` and `friend_requests.date`. Keep UPDATE on `friend_requests.status` unavailable to that login. This allows the transaction's row locks and friendship insert, then makes PostgreSQL deny the approval update so the test can assert that the insert rolled back. The rollback case skips when the limited account is unavailable.
+The approval rollback case additionally uses `SOCIALNETWORK_TEST_DB_LIMITED_USER` and `SOCIALNETWORK_TEST_DB_LIMITED_PASSWORD`. On an isolated test instance, provision a separate login with SELECT on `users`, `friendships`, and `friend_requests`, INSERT on `friendships`, and column-level UPDATE on `users.first_name` and `friend_requests.date`. Keep UPDATE on `friend_requests.status` unavailable to that login. The test observes the approval waiting at the friendship insert before releasing it, checks the subsequent status-write denial, then verifies that no friendship committed. The rollback case skips when the limited account is unavailable.
+
+On a desktop with the dedicated test database configured, run the opt-in JavaFX smoke test with:
+
+```powershell
+.\gradlew.bat test -Plab7GuiSmoke --tests Lab7GuiSmokeTest --console=plain
+```
+
+The test opens real FXML windows and exercises validation, deletion confirmation, selection, pagination, and stale-inbox recovery. Run the integration and smoke tests with a disposable or otherwise idle `socialnetwork_test` database because the concurrency tests briefly take table locks.

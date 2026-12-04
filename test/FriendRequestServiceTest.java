@@ -13,6 +13,7 @@ import service.FriendRequestService;
 import utils.observer.SocialChange;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,9 +106,9 @@ class FriendRequestServiceTest {
         assertNotEquals(rejectedId, newId);
         assertEquals(0, countFriendships());
         var history = service.getReceivedRequests(2L);
-        assertEquals(List.of(FriendRequestStatus.REJECTED, FriendRequestStatus.PENDING),
+        assertEquals(List.of(FriendRequestStatus.PENDING, FriendRequestStatus.REJECTED),
                 history.stream().map(FriendRequest::getStatus).toList());
-        assertEquals(date, history.getFirst().getDate());
+        assertEquals(date, history.getLast().getDate());
         assertEquals(List.of(SocialChange.FRIEND_REQUEST_SENT, SocialChange.FRIEND_REQUEST_REJECTED,
                 SocialChange.FRIEND_REQUEST_SENT), changes);
     }
@@ -180,6 +181,7 @@ class FriendRequestServiceTest {
         assertTrue(assertThrows(IllegalArgumentException.class, operation::run).getMessage().contains(message));
     }
 
+    /** In-memory workflow contract for service unit tests. PostgreSQL behavior is tested separately. */
     private final class Requests implements FriendRequestRepository {
         private final Map<Long, FriendRequest> rows = new LinkedHashMap<>();
         private long nextId = 1;
@@ -211,7 +213,9 @@ class FriendRequestServiceTest {
         }
 
         @Override public List<FriendRequest> findReceived(Long recipientId) {
-            return rows.values().stream().filter(row -> row.getToId().equals(recipientId)).toList();
+            return rows.values().stream().filter(row -> row.getToId().equals(recipientId))
+                    .sorted(Comparator.comparing(FriendRequest::getDate)
+                            .thenComparing(FriendRequest::getId).reversed()).toList();
         }
 
         @Override public boolean hasPending(FriendshipId pair) {
@@ -224,27 +228,35 @@ class FriendRequestServiceTest {
         }
 
         @Override public boolean approvePending(Long requestId, Long recipientId, Friendship friendship) {
-            if (!transition(requestId, FriendRequestStatus.APPROVED)) {
+            var request = pending(requestId, recipientId);
+            if (request.isEmpty() || !friendship.getId().equals(
+                    new FriendshipId(request.get().getFromId(), request.get().getToId()))) {
                 return false;
             }
             friendships.save(friendship);
+            transition(request.get(), FriendRequestStatus.APPROVED);
             return true;
         }
 
         @Override public boolean rejectPending(Long requestId, Long recipientId) {
-            return transition(requestId, FriendRequestStatus.REJECTED);
+            var request = pending(requestId, recipientId);
+            request.ifPresent(row -> transition(row, FriendRequestStatus.REJECTED));
+            return request.isPresent();
         }
 
-        private boolean transition(Long id, FriendRequestStatus status) {
+        private Optional<FriendRequest> pending(Long id, Long recipientId) {
             if (failWrites) {
                 throw new RepositoryException("Simulated persistence failure", null);
             }
             if (stale) {
-                return false;
+                return Optional.empty();
             }
-            FriendRequest request = rows.get(id);
-            update(new FriendRequest(id, request.getFromId(), request.getToId(), status, request.getDate()));
-            return true;
+            return findOne(id).filter(row -> row.getToId().equals(recipientId)
+                    && row.getStatus() == FriendRequestStatus.PENDING);
+        }
+
+        private void transition(FriendRequest request, FriendRequestStatus status) {
+            update(new FriendRequest(request.getId(), request.getFromId(), request.getToId(), status, request.getDate()));
         }
     }
 }

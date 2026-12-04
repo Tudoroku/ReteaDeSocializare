@@ -8,7 +8,6 @@ import repository.FriendRequestRepository;
 import repository.RepositoryException;
 
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -83,7 +82,11 @@ public final class FriendRequestDbRepository implements FriendRequestRepository 
         }
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     * This low-level insert assumes the caller has already established the lifecycle state and
+     * any associated friendship. Application invitations use {@link #savePending}.
+     */
     @Override
     public void save(FriendRequest request) {
         requireNew(request);
@@ -111,14 +114,18 @@ public final class FriendRequestDbRepository implements FriendRequestRepository 
         request.assignId(id);
     }
 
-    /** {@inheritDoc} */
+    /** {@inheritDoc} Low-level removal for callers managing the request history directly. */
     @Override
     public Optional<FriendRequest> delete(Long id) {
         return read("deleting friend request", "DELETE FROM friend_requests WHERE id = ? RETURNING " + COLUMNS,
                 requireId(id)).stream().findFirst();
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     * This low-level replacement assumes the caller preserves lifecycle invariants.
+     * Responses use the guarded operations, which check the recipient and prior status.
+     */
     @Override
     public Optional<FriendRequest> update(FriendRequest request) {
         if (request == null) {
@@ -197,7 +204,7 @@ public final class FriendRequestDbRepository implements FriendRequestRepository 
     }
 
     private Connection open() throws SQLException {
-        return DriverManager.getConnection(url, user, password);
+        return JdbcConnections.open(url, user, password);
     }
 
     private List<FriendRequest> read(String operation, String sql, Object... parameters) {
@@ -234,11 +241,21 @@ public final class FriendRequestDbRepository implements FriendRequestRepository 
         }
     }
 
+    /**
+     * Locks both users in ascending ID order, then executes and commits a single workflow operation.
+     * A consistent order prevents opposite-direction sends and approvals from locking the same users
+     * in reverse order. Service checks supply specific feedback. The transaction rechecks conditions
+     * against concurrent writes, and rolls back if a lock times out or any work fails.
+     * @param pair the normalized participant IDs
+     * @param operation the operation description for diagnostics
+     * @param action the work that uses this same connection
+     * @param <T> the result type
+     * @return the result after commit
+     */
     private <T> T inPairTransaction(FriendshipId pair, String operation, PairOperation<T> action) {
         try (Connection connection = open()) {
             connection.setAutoCommit(false);
             try {
-                // Both send and approve lock users in ID order before checking friendships.
                 try (PreparedStatement statement = prepare(connection, """
                         SELECT id FROM users WHERE id IN (?, ?) ORDER BY id FOR NO KEY UPDATE
                         """, pair.firstId(), pair.secondId());

@@ -39,3 +39,4 @@ bin/
 .gradle/
 build/
 src/main/resources/config.properties
+/LAB7_DEMO.md

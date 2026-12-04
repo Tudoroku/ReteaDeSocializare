@@ -13,7 +13,11 @@ import utils.observer.SocialChange;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** Validates the friend-request workflow and publishes changes after persistence succeeds. */
+/**
+ * Validates the friend-request workflow and publishes changes after persistence succeeds.
+ * Service checks explain invalid actions. Guarded repository writes recheck relevant
+ * conditions at the point of mutation to handle concurrent operations.
+ */
 public final class FriendRequestService extends ObservableService {
     private final UserRepository users;
     private final FriendshipRepository friendships;

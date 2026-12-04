@@ -6,6 +6,7 @@ import repository.db.UserDbRepository;
 import repository.db.FriendshipDbRepository;
 import service.UserService;
 import util.paging.Pageable;
+import utils.observer.SocialChange;
 import validation.FriendshipValidator;
 import validation.UserValidator;
 import validation.ValidationException;
@@ -20,6 +21,31 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 @Tag("jdbc")
 class UserDbRepositoryIntegrationTest extends JdbcTestSupport {
+    @Test
+    void staleEditCannotOverwriteNamesAndCallbacksReadCommittedChanges() {
+        Long id = createUser().getId();
+        var first = users.findOne(id).orElseThrow();
+        var second = users.findOne(id).orElseThrow();
+        var friendships = new FriendshipDbRepository(new FriendshipValidator(users), url, username, password);
+        var service = new UserService(users, new UserValidator(), friendships);
+        var events = new ArrayList<SocialChange>();
+        var replacement = new User(id, "Ana", first.getLastName());
+        service.addObserver(event -> {
+            assertUser(replacement, users.findOne(id).orElseThrow());
+            events.add(event);
+        });
+
+        service.updateUser(first, replacement);
+        var conflict = assertThrows(IllegalArgumentException.class,
+                () -> service.updateUser(second, new User(id, second.getFirstName(), "Changed")));
+        assertTrue(conflict.getMessage().contains("changed while you were editing"));
+        assertUser(replacement, users.findOne(id).orElseThrow());
+        users.delete(id).orElseThrow();
+        var missing = assertThrows(IllegalArgumentException.class, () -> service.updateUser(first, replacement));
+        assertTrue(missing.getMessage().contains("no longer exists"));
+        assertEquals(List.of(SocialChange.USER_UPDATED), events);
+    }
+
     @Test
     void paginatesUsersByIdAcrossGapsAndReturnsTotalOnEmptyPages() {
         User first = createUser();
