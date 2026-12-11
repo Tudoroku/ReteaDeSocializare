@@ -1,4 +1,6 @@
-unnamed package
+module:socialnetwork
+app
+controller
 domain
 repository
 repository.db
@@ -6,4 +8,5 @@ repository.file
 service
 ui
 util.paging
+utils.observer
 validation
