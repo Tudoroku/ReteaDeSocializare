@@ -36,6 +36,9 @@
     <HBox alignment="CENTER_LEFT" spacing="12" styleClass="account-bar">
         <Label fx:id="currentUser" styleClass="section-title" maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
         <Button fx:id="sendRequest" text="Send friend request" onAction="#onSendRequest" styleClass="primary"/>
+        <Button fx:id="reportsButton"
+                text="Reports"
+                onAction="#onReports"/>
     </HBox>
 
     <HBox spacing="16" VBox.vgrow="ALWAYS">

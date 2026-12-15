@@ -21,11 +21,14 @@ import repository.db.FriendRequestDbRepository;
 import repository.db.FriendshipDbRepository;
 import service.FriendRequestService;
 import service.FriendshipService;
+import service.ReportService;
 import service.UserService;
 import util.paging.Page;
 import util.paging.Pageable;
 import validation.FriendshipValidator;
 import validation.UserValidator;
+
+import static org.mockito.Mockito.mock;
 
 import java.io.IOException;
 import java.util.Set;
@@ -144,15 +147,28 @@ class Lab7GuiSmokeTest extends JdbcTestSupport {
         }
     }
 
-    private static MainView open(UserService users, FriendshipService friends, FriendRequestService requests,
-                                 int pageSize) throws IOException {
-        var loader = new FXMLLoader(Lab7GuiSmokeTest.class.getResource("/views/main-view.fxml"));
+    private static MainView open(
+            UserService users,
+            FriendshipService friends,
+            FriendRequestService requests,
+            int pageSize
+    ) throws IOException {
+        var loader = new FXMLLoader(
+                Lab7GuiSmokeTest.class.getResource("/views/main-view.fxml")
+        );
+
         var stage = new Stage();
         stage.setScene(new Scene(loader.load()));
+
         MainController controller = loader.getController();
-        controller.setServices(users, friends, requests, pageSize);
+
+        ReportService reports = mock(ReportService.class);
+
+        controller.setServices(users, friends, requests, reports, pageSize);
+
         stage.setOnHidden(event -> controller.dispose());
         stage.show();
+
         return new MainView(stage, loader);
     }
 

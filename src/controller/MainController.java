@@ -27,6 +27,7 @@ import utils.observer.Observer;
 import utils.observer.SocialChange;
 import validation.ValidationException;
 
+import service.ReportService;
 import java.io.IOException;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
@@ -62,6 +63,7 @@ public final class MainController implements Observer<SocialChange> {
     @FXML private TableColumn<FriendRequest, String> requestDate;
     @FXML private Button acceptRequest;
     @FXML private Button rejectRequest;
+    @FXML private Button reportsButton;
 
     private final ObservableList<User> users = FXCollections.observableArrayList();
     private final ObservableList<User> friends = FXCollections.observableArrayList();
@@ -71,6 +73,7 @@ public final class MainController implements Observer<SocialChange> {
     private UserService userService;
     private FriendshipService friendshipService;
     private FriendRequestService requestService;
+    private ReportService reportService;
     private int pageSize;
     private boolean replacingUsers;
 
@@ -96,6 +99,7 @@ public final class MainController implements Observer<SocialChange> {
         editUser.disableProperty().bind(selectedUser.isNull());
         deleteUser.disableProperty().bind(selectedUser.isNull());
         sendRequest.disableProperty().bind(selectedUser.isNull());
+        reportsButton.disableProperty().bind(selectedUser.isNull());
         currentUser.textProperty().bind(Bindings.createStringBinding(() -> {
             User user = selectedUser.get();
             return user == null ? "Current user: none"
@@ -120,15 +124,22 @@ public final class MainController implements Observer<SocialChange> {
      * @param users service handling user CRUD
      * @param friendships service providing paginated friends
      * @param requests service handling friend-request history and mutations
+     * @param reports service providing social network reports
      * @param pageSize configured positive page size for both paginated tables
      */
-    public void setServices(UserService users, FriendshipService friendships,
-                            FriendRequestService requests, int pageSize) {
+    public void setServices(
+            UserService users,
+            FriendshipService friendships,
+            FriendRequestService requests,
+            ReportService reports,
+            int pageSize
+    ) {
         dispose();
         this.pageSize = pageSize;
         userService = users;
         friendshipService = friendships;
         requestService = requests;
+        this.reportService = reports;
         reloadUsers(0);
         reloadAccount(true);
         userService.addObserver(this);
@@ -209,6 +220,19 @@ public final class MainController implements Observer<SocialChange> {
         if (sender != null) {
             this.<SendFriendRequestController>showDialog("send-friend-request-view.fxml", "Send friend request",
                     controller -> controller.setService(requestService, sender));
+        }
+    }
+    /** Opens the reports window for the selected user. */
+    @FXML
+    private void onReports() {
+        User user = selectedUser();
+
+        if (user != null) {
+            this.<ReportController>showDialog(
+                    "reports-view.fxml",
+                    "Social Network Reports",
+                    controller -> controller.setService(reportService, user)
+            );
         }
     }
 

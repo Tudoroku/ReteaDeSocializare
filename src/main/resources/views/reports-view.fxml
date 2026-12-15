@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.chart.*?>
+
+<VBox xmlns="http://javafx.com/javafx/21"
+      xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="controller.ReportController"
+      prefWidth="850"
+      prefHeight="600"
+      spacing="12">
+
+    <padding>
+        <Insets top="15" right="15" bottom="15" left="15"/>
+    </padding>
+
+    <Label text="Social Network Reports"
+           style="-fx-font-size: 22px; -fx-font-weight: bold;"/>
+
+    <Label fx:id="currentUser"/>
+
+    <TabPane VBox.vgrow="ALWAYS"
+             tabClosingPolicy="UNAVAILABLE">
+
+        <!-- R1: History -->
+        <Tab text="History">
+            <VBox spacing="12">
+
+                <padding>
+                    <Insets top="12" right="12" bottom="12" left="12"/>
+                </padding>
+
+                <HBox spacing="10" alignment="CENTER_LEFT">
+                    <Label text="From:"/>
+                    <DatePicker fx:id="fromDate"/>
+
+                    <Label text="To:"/>
+                    <DatePicker fx:id="toDate"/>
+
+                    <Button text="Generate"
+                            onAction="#onHistory"/>
+                </HBox>
+
+                <ListView fx:id="historyList"
+                          VBox.vgrow="ALWAYS"/>
+
+            </VBox>
+        </Tab>
+
+        <!-- R2: Top N users -->
+        <Tab text="Top Users">
+            <VBox spacing="12">
+
+                <padding>
+                    <Insets top="12" right="12" bottom="12" left="12"/>
+                </padding>
+
+                <HBox spacing="10" alignment="CENTER_LEFT">
+                    <Label text="Number of users:"/>
+
+                    <Spinner fx:id="topN"
+                             prefWidth="100"/>
+
+                    <Button text="Generate"
+                            onAction="#onTopUsers"/>
+                </HBox>
+
+                <ListView fx:id="topUsersList"
+                          VBox.vgrow="ALWAYS"/>
+
+            </VBox>
+        </Tab>
+
+        <!-- R3: Friend suggestions -->
+        <Tab text="Suggestions">
+            <VBox spacing="12">
+
+                <padding>
+                    <Insets top="12" right="12" bottom="12" left="12"/>
+                </padding>
+
+                <Button text="Generate Suggestions"
+                        onAction="#onSuggestions"/>
+
+                <ListView fx:id="suggestionsList"
+                          VBox.vgrow="ALWAYS"/>
+
+            </VBox>
+        </Tab>
+
+        <!-- R4: Statistics -->
+        <Tab text="Statistics">
+            <VBox spacing="12">
+
+                <padding>
+                    <Insets top="12" right="12" bottom="12" left="12"/>
+                </padding>
+
+                <Button text="Generate Statistics"
+                        onAction="#onStatistics"/>
+
+                <HBox spacing="15" VBox.vgrow="ALWAYS">
+
+                    <PieChart fx:id="requestChart"
+                              title="Friend Requests"
+                              prefWidth="380"
+                              HBox.hgrow="ALWAYS"/>
+
+                    <BarChart fx:id="friendshipChart"
+                              title="Monthly Friendships"
+                              prefWidth="420"
+                              HBox.hgrow="ALWAYS">
+
+                        <xAxis>
+                            <CategoryAxis label="Month"/>
+                        </xAxis>
+
+                        <yAxis>
+                            <NumberAxis label="New Friendships"/>
+                        </yAxis>
+
+                    </BarChart>
+
+                </HBox>
+
+            </VBox>
+        </Tab>
+
+    </TabPane>
+
+</VBox>

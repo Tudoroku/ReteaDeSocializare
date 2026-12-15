@@ -11,11 +11,11 @@ import repository.RepositoryException;
 import repository.RepositoryFactory;
 import service.ServiceFactory;
 import validation.ValidationException;
-
 import java.io.IOException;
 
-/** Builds the shared Lab 7 services and connects them to the FXML application. */
+/** Builds the shared application services and connects them to the FXML application. */
 public final class StartApplication extends Application {
+
     /** Constructor used by the JavaFX launcher. */
     public StartApplication() {
     }
@@ -29,18 +29,30 @@ public final class StartApplication extends Application {
         try {
             var services = ServiceFactory.create(new RepositoryFactory());
             var resource = StartApplication.class.getResource("/views/main-view.fxml");
+
             if (resource == null) {
                 throw new IOException("Missing main-view.fxml");
             }
+
             var loader = new FXMLLoader(resource);
             stage.setScene(new Scene(loader.load()));
+
             MainController controller = loader.getController();
-            controller.setServices(services.users(), services.friendships(), services.requests(), services.pageSize());
+
+            controller.setServices(
+                    services.users(),
+                    services.friendships(),
+                    services.requests(),
+                    services.reports(),
+                    services.pageSize()
+            );
+
             stage.setOnHidden(event -> controller.dispose());
             stage.setTitle("Social Network");
             stage.setMinWidth(840);
             stage.setMinHeight(620);
             stage.show();
+
         } catch (IOException e) {
             startupFailure("Could not load the main JavaFX view. Check views/main-view.fxml.");
         } catch (ValidationException | RepositoryException | IllegalArgumentException e) {

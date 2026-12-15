@@ -6,6 +6,7 @@ repository
 repository.db
 repository.file
 service
+service.dto
 ui
 util.paging
 utils.observer
