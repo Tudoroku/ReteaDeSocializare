@@ -27,11 +27,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
-import java.util.OptionalInt;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executors;
@@ -60,6 +56,10 @@ class FriendRequestDbRepositoryIntegrationTest extends JdbcTestSupport {
 
     @AfterEach
     void removeOwnedRequests() {
+        if(Objects.isNull(requests))
+        {
+            return;
+        }
         requestIds.forEach(requests::delete);
     }
 
